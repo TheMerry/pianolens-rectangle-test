@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {chromium} from '../player/node_modules/playwright/index.mjs';
+const browser=await chromium.connectOverCDP('http://127.0.0.1:9337');
+const context=await browser.newContext({viewport:{width:600,height:600},reducedMotion:'reduce'});
+try{
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:4173');await page.getByText('My songs',{exact:true}).click();await page.getByText('Für Elise',{exact:true}).click();
+  const state=()=>page.locator('canvas[data-playback]').getAttribute('data-playback').then(JSON.parse);
+  const both=(await state()).noteCount;
+  await page.getByRole('button',{name:'Play',exact:true}).click();await page.waitForTimeout(100);
+  assert.equal((await state()).countdown,3);assert.equal((await state()).time,0);
+  await page.waitForTimeout(1050);assert.equal((await state()).countdown,2);assert.equal((await state()).time,0);
+  await page.screenshot({path:'validation/count-in.png'});
+  await page.getByRole('button',{name:'Pause',exact:true}).click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByText('Practice hand',{exact:true}).click();
+  await page.getByText('Set loop start',{exact:true}).click();await page.getByText('Set loop end',{exact:true}).click();
+  await page.getByText('Passage loop',{exact:true}).click();await page.goBack();
+  await page.getByRole('button',{name:'Play',exact:true}).waitFor();await page.waitForTimeout(300);
+  assert.equal((await state()).hand,'left');assert.ok((await state()).noteCount>0 && (await state()).noteCount<both);
+  assert.deepEqual((await state()).loop,{enabled:true,start:0,end:1});
+  await page.getByRole('button',{name:'Play',exact:true}).click();await page.waitForTimeout(4350);
+  assert.ok((await state()).time<1);assert.ok((await state()).countdown>=2);assert.equal((await state()).playing,true);
+  await page.screenshot({path:'validation/loop-restart.png'});
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByText('Practice hand',{exact:true}).click();
+  await page.getByText('Passage loop',{exact:true}).click();await page.getByText('Forward 5 seconds',{exact:true}).click();
+  await page.goBack();await page.getByRole('button',{name:'Play',exact:true}).waitFor();await page.waitForTimeout(300);
+  assert.equal((await state()).hand,'right');assert.equal((await state()).loop.enabled,false);assert.equal((await state()).time,5);
+  await page.getByRole('button',{name:'Play',exact:true}).click();await page.waitForTimeout(100);assert.equal((await state()).countdown,3);assert.equal((await state()).time,5);
+  assert.deepEqual(errors,[]);console.log('PASS: 3–2–1, frozen timeline during count-in, hand filtering, loop markers/restart, jump controls and resume count-in');
+}finally{await context.close();await browser.close();}

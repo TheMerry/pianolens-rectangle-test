@@ -1,9 +1,9 @@
 import {WHITES,isBlack,noteName,rangeAt} from './range.mjs';
 export type Note={pitch:number;startTime:number;duration:number;hand:string};
-export type Preferences={count:number;lookahead:number;follow:boolean;lockedIndex:number;speed:number;repeat:boolean};
+export type Preferences={count:number;lookahead:number;follow:boolean;lockedIndex:number;speed:number;repeat:boolean;hand:'both'|'left'|'right'};
 export type Plan=ReturnType<typeof rangeAt>;
 const LEFT='#c3a9ff', RIGHT='#6ee0ff';
-export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:number,title:string,view:Plan,prefs:Preferences,playing:boolean){
+export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:number,title:string,view:Plan,prefs:Preferences,playing:boolean,countdown=0,loop={enabled:false,start:0,end:0}){
   const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return;
   const w=canvas.width,h=canvas.height;
   const index=prefs.follow?view.index:prefs.lockedIndex;
@@ -20,8 +20,8 @@ export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:
   ctx.textAlign='right';ctx.fillStyle='#b9c3cf';ctx.font=`${h*.029}px system-ui`;
   const timestamp=(v:number)=>`${Math.floor(v/60)}:${String(Math.floor(v%60)).padStart(2,'0')}`;
   ctx.fillText(`${timestamp(Math.max(0,time))} / ${timestamp(end)}`,w*.975,h*.055);
-  ctx.fillStyle=LEFT;ctx.textAlign='left';ctx.fillText('L · left',w*.025,h*.125);
-  ctx.fillStyle=RIGHT;ctx.fillText('R · right',w*.19,h*.125);
+  ctx.fillStyle=LEFT;ctx.textAlign='left';ctx.fillText(prefs.hand==='right'?'':'L · left',w*.025,h*.125);
+  ctx.fillStyle=RIGHT;ctx.fillText(prefs.hand==='left'?'':'R · right',w*.19,h*.125);
   ctx.fillStyle='#dde5ed';ctx.textAlign='right';
   ctx.fillText(`${Math.round(prefs.speed*100)}% · ${prefs.follow?'Follow':'Locked'}`,w*.975,h*.125);
   ctx.fillStyle='#19232c';ctx.fillRect(0,h*.165,w,h*.006);
@@ -68,6 +68,9 @@ export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:
   if(cue){const boxW=w*.38,boxH=h*.065;ctx.fillStyle='#0c1520';ctx.fillRect((w-boxW)/2,top,boxW,boxH);ctx.fillStyle='#ffe2a1';ctx.fillText(cue,w/2,top+boxH*.68);}
   ctx.fillStyle='#ffe2a1';ctx.textAlign='left';if(offLeft)ctx.fillText('←',w*.015,strike-h*.025);
   ctx.textAlign='right';if(offRight)ctx.fillText('→',w*.985,strike-h*.025);
+  if(loop.enabled){ctx.textAlign='center';ctx.font=`${h*.026}px system-ui`;ctx.fillStyle='#ffe2a1';ctx.fillText(`Loop ${timestamp(loop.start)}–${timestamp(loop.end)}`,w/2,h*.125);}
+  if(playing&&countdown>0){ctx.fillStyle='#000';ctx.fillRect(w*.35,top+h*.09,w*.3,h*.25);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`${h*.16}px system-ui`;ctx.fillText(String(Math.ceil(countdown)),w/2,top+h*.29);}
+  if(!notes.length){ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`${h*.035}px system-ui`;ctx.fillText(`No ${prefs.hand}-hand notes`,w/2,top+h*.25);}
   if(!playing){ctx.textAlign='center';ctx.font=`${h*.035}px system-ui`;ctx.fillStyle='#fff';ctx.fillText(time>=end?'Finished':time<0?'Ready':'Paused',w/2,top+h*.16);}
-  canvas.dataset.playback=JSON.stringify({time,playing,low:WHITES[Math.round(index)],whiteKeys:prefs.count,follow:prefs.follow,cue,offLeft,offRight});
+  canvas.dataset.playback=JSON.stringify({time,playing,countdown:Math.ceil(countdown),hand:prefs.hand,noteCount:notes.length,loop,low:WHITES[Math.round(index)],whiteKeys:prefs.count,follow:prefs.follow,cue,offLeft,offRight});
 }

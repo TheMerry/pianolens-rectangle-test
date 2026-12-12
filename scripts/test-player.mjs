@@ -41,7 +41,7 @@ try{
   await page.waitForTimeout(300);assert.equal((await state()).follow,false);assert.equal((await state()).whiteKeys,29);
   assert.equal((await state()).playing,false);
   await page.getByRole('button',{name:'Restart',exact:true}).click();await page.waitForTimeout(100);
-  assert.equal((await state()).time,-2);
+  assert.equal((await state()).time,0);
   await page.setViewportSize({width:900,height:700});await page.waitForTimeout(200);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:fileURLToPath(new URL('player-desktop.png',out))});

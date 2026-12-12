@@ -11,6 +11,7 @@ import {drawPiano,type Note,type Preferences} from './renderer';
 import {planRanges,rangeAt,clampIndex,noteName,bounds} from './range.mjs';
 import {session,Context} from './state';
 import includedSongs from './songs.json';
+import {handNotes,prepareHands,startPractice,advancePractice,formatTime} from './practice.mjs';
 export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   const nav=useNavigate();
   const [starter,setStarter]=useState<Song[]>([]),[personal,setPersonal]=useState<Song[]>([]);
@@ -39,11 +40,11 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
       if(!song.midi){setStatus('Loading '+song.title+'…');const reader=getReader();if(!reader)throw Error('Open your library link again');
         selected=(await libraryFetch<Song>('song',reader,c.signal,song.id)).value;}
       if(c.signal.aborted)return;if(!selected.midi)throw Error('MIDI file unavailable');
-      const notes=loadMidi(Uint8Array.from(atob(selected.midi),v=>v.charCodeAt(0)));
+      const notes=prepareHands(loadMidi(Uint8Array.from(atob(selected.midi),v=>v.charCodeAt(0))));
       if(notes.length>20000)throw Error('Song exceeds 20,000 notes');
       const end=notes.reduce((m:number,n:Note)=>Math.max(m,n.startTime+n.duration),0);
       if(!Number.isFinite(end)||end>86400)throw Error('Song exceeds 24 hours');
-      Object.assign(session,{notes,title:selected.title,end,time:-2,playing:false});nav('/play');
+      Object.assign(session,{notes,title:selected.title,end,time:0,playing:false,countdown:0,loop:{enabled:false,start:0,end:Math.min(10,end)}});nav('/play');
     }catch(error){if(!c.signal.aborted)setStatus(error instanceof Error?error.message:'Unable to open song');}
     finally{if(!c.signal.aborted)setBusy(false);}
   }
@@ -58,17 +59,17 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
 export function Player(){
   const {prefs}=useContext(Context),nav=useNavigate();const canvas=useRef<HTMLCanvasElement>(null);
   const [playing,setPlaying]=useState(false),[revision,setRevision]=useState(0);
-  const plan=useMemo(()=>planRanges(session.notes,prefs.count),[session.notes,prefs.count]);
+  const notes=useMemo(()=>handNotes(session.notes,prefs.hand),[session.notes,prefs.hand]);
+  const plan=useMemo(()=>planRanges(notes,prefs.count),[notes,prefs.count]);
   const reduced=useMemo(()=>matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
   useEffect(()=>{
     if(!canvas.current || !session.notes.length)return;
     const surface=canvas.current;let frame=0,last=performance.now(),paint=-Infinity,disposed=false;
-    const draw=()=>drawPiano(surface,session.notes,session.time,session.end,session.title,rangeAt(plan,session.time,reduced),prefs,session.playing);
+    const draw=()=>drawPiano(surface,notes,session.time,session.end,session.title,rangeAt(plan,session.time,reduced),prefs,session.playing,session.countdown,session.loop);
     const resize=new ResizeObserver(([entry])=>{surface.width=Math.max(1,Math.round(entry.contentRect.width));surface.height=Math.max(1,Math.round(entry.contentRect.height));draw();});resize.observe(surface);
     const tick=(now:number)=>{
       if(disposed||document.hidden)return;
-      if(session.playing){session.time+=(now-last)/1000*prefs.speed;
-        if(session.time>=session.end){if(prefs.repeat)session.time=-2;else{session.time=session.end;session.playing=false;setPlaying(false);}}}
+      advancePractice(session,(now-last)/1000,prefs);if(!session.playing)setPlaying(false);
       last=now;if(now-paint>=1000/30-.5){draw();paint=now;}
       if(session.playing)frame=requestAnimationFrame(tick);
     };
@@ -78,12 +79,12 @@ export function Player(){
   },[prefs,plan,playing,revision,reduced]);
   useEffect(()=>()=>{session.playing=false;},[]);
   if(!session.notes.length)return <Navigate to="/" replace/>;
-  const toggle=()=>{if(session.time>=session.end)session.time=-2;session.playing=!session.playing;setPlaying(session.playing);};
+  const toggle=()=>{if(session.playing){session.playing=false;session.countdown=0;}else startPractice(session);setPlaying(session.playing);};
   return <Page headerText="Play piano" enableSystemBarInset={false}>
     <div className="player-shell"><div className="piano-region"><canvas ref={canvas} aria-label={`${session.title}: falling notes and keyboard. Playback shows scheduled notes, not your actual key presses.`}/></div>
       <div className="action-dock"><ButtonRail>
-        <Button title={playing?'Pause':'Play'} alwaysShowText onClick={toggle}/>
-        <Button title="Restart" onClick={()=>{session.time=-2;setRevision(r=>r+1);}}/>
+        <Button title={playing?'Pause':'Play'} alwaysShowText disabled={!notes.length} onClick={toggle}/>
+        <Button title="Restart" onClick={()=>{session.time=session.loop.enabled?session.loop.start:0;session.countdown=session.playing?3:0;setRevision(r=>r+1);}}/>
         <Button title="Settings" onClick={()=>{session.playing=false;setPlaying(false);nav('/settings');}}/>
       </ButtonRail></div>
     </div>
@@ -92,11 +93,19 @@ export function Player(){
 
 export function Settings(){
   const {prefs,setPrefs}=useContext(Context);
-  const plan=useMemo(()=>planRanges(session.notes,prefs.count),[prefs.count]);
+  const [,redraw]=useState(0);
+  const changePractice=(action:()=>void)=>{action();session.countdown=0;redraw(v=>v+1);};
+  const plan=useMemo(()=>planRanges(handNotes(session.notes,prefs.hand),prefs.count),[prefs.count,prefs.hand]);
   const update=(patch:Partial<Preferences>)=>setPrefs(p=>({...p,...patch}));
   const cycle=(values:number[],value:number)=>values[(values.indexOf(value)+1)%values.length];
   const [lo,hi]=bounds(prefs.lockedIndex,prefs.count);
-  return <Page headerText="Display settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
+  return <Page headerText="Practice settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
+    <ListItem title="Practice hand" subtitle={prefs.hand==='both'?'Both hands':prefs.hand==='left'?'Left hand only':'Right hand only'} onClick={()=>update({hand:prefs.hand==='both'?'left':prefs.hand==='left'?'right':'both'})}/>
+    <ListItem title="Passage loop" subtitle={`${formatTime(session.loop.start)}–${formatTime(session.loop.end)}`} showSwitch checked={session.loop.enabled} onCheckedChange={enabled=>changePractice(()=>{session.loop.enabled=enabled;})}/>
+    <ListItem title="Set loop start" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.start=Math.max(0,Math.min(session.time,session.end-1));session.loop.end=Math.min(session.end,Math.max(session.loop.end,session.loop.start+1));})}/>
+    <ListItem title="Set loop end" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.end=Math.min(session.end,Math.max(session.loop.start+1,session.time));})}/>
+    <ListItem title="Forward 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.min(session.end,session.time+5);})}/>
+    <ListItem title="Back 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.max(0,session.time-5);})}/>
     <ListItem title="Follow notes" subtitle={prefs.follow?'Range shifts ahead of distant notes':`Locked: ${noteName(lo)}–${noteName(hi)}`} showSwitch checked={prefs.follow} onCheckedChange={follow=>update({follow,lockedIndex:follow?prefs.lockedIndex:rangeAt(plan,session.time,true).target})}/>
     <ListItem title="Lower keys" subtitle="Move the locked range down an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)-7,prefs.count)})}/>
     <ListItem title="Higher keys" subtitle="Move the locked range up an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)+7,prefs.count)})}/>
