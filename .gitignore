@@ -1,0 +1,5 @@
+**/node_modules/
+player/dist/
+player/.wearables-test/
+validation/
+.perf-profile/

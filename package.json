@@ -1,1 +1,1 @@
-{"name":"pianolens-rectangle-test","version":"0.2.0","private":true,"type":"module","scripts":{"test":"node --test timing.test.mjs"},"engines":{"node":">=22 <25"}}
+{"name":"pianolens-rectangle-test","version":"0.3.0","private":true,"type":"module","scripts":{"test":"node --test timing.test.mjs player/src/range.test.mjs","build:player":"npm --prefix player ci && npm --prefix player run build"},"engines":{"node":">=22 <25"}}

@@ -1,0 +1,104 @@
+import {useContext,useEffect,useMemo,useRef,useState} from 'react';
+import {Navigate,useNavigate} from 'react-router-dom';
+import {Page} from '@wearables-ui-toolkit/mrbd/Page';
+import {VerticalList} from '@wearables-ui-toolkit/mrbd';
+import {ListItem} from '@wearables-ui-toolkit/mrbd/ListItem';
+import {Button} from '@wearables-ui-toolkit/mrbd/Button';
+import {ButtonRail} from '@wearables-ui-toolkit/mrbd/ButtonRail';
+import {loadMidi} from '../../library-service/midi.js';
+import {getReader,libraryFetch,type Song} from './library';
+import {drawPiano,type Note,type Preferences} from './renderer';
+import {planRanges,rangeAt,clampIndex,noteName,bounds} from './range.mjs';
+import {session,Context} from './state';
+export function SongLibrary({personalOnly}:{personalOnly:boolean}){
+  const nav=useNavigate();
+  const [starter,setStarter]=useState<Song[]>([]),[personal,setPersonal]=useState<Song[]>([]);
+  const [status,setStatus]=useState('Loading songs…'),[busy,setBusy]=useState(false);
+  const requestRef=useRef<AbortController|null>(null);
+  async function refresh(){
+    requestRef.current?.abort();const c=new AbortController();requestRef.current=c;
+    const reader=getReader();if(!reader){setStatus('Open your saved glasses library link');return;}
+    setStatus('Loading library…');
+    try {const result=await libraryFetch<Song[]>('list',reader,c.signal);
+      if(!c.signal.aborted){setPersonal(result.value);setStatus(result.offline?'Saved library · offline':result.value.length?'Your MIDI library':'Library empty · upload MIDI');}
+    }catch(error){if(!c.signal.aborted)setStatus(error instanceof Error?error.message:'Library unavailable');}
+  }
+  useEffect(()=>{
+    const c=new AbortController();
+    fetch('./catalog.json',{signal:c.signal}).then(r=>{if(!r.ok)throw Error('Starter songs unavailable');return r.json();}).then(setStarter).catch(e=>{if(!c.signal.aborted)setStatus(String(e.message));});
+    if(personalOnly)void refresh();return ()=>{c.abort();requestRef.current?.abort();};
+  },[]);
+  async function select(song:Song){
+    if(busy)return;setBusy(true);requestRef.current?.abort();const c=new AbortController();requestRef.current=c;
+    try {
+      let selected=song;
+      if(!song.midi){setStatus('Loading '+song.title+'…');const reader=getReader();if(!reader)throw Error('Open your library link again');
+        selected=(await libraryFetch<Song>('song',reader,c.signal,song.id)).value;}
+      if(c.signal.aborted)return;if(!selected.midi)throw Error('MIDI file unavailable');
+      const notes=loadMidi(Uint8Array.from(atob(selected.midi),v=>v.charCodeAt(0)));
+      if(notes.length>20000)throw Error('Song exceeds 20,000 notes');
+      const end=notes.reduce((m:number,n:Note)=>Math.max(m,n.startTime+n.duration),0);
+      if(!Number.isFinite(end)||end>86400)throw Error('Song exceeds 24 hours');
+      Object.assign(session,{notes,title:selected.title,end,time:-2,playing:false});nav('/play');
+    }catch(error){if(!c.signal.aborted)setStatus(error instanceof Error?error.message:'Unable to open song');}
+    finally{if(!c.signal.aborted)setBusy(false);}
+  }
+  return <Page headerText={personalOnly?'My songs':'Starter songs'} enableSystemBarInset={false}>
+      <VerticalList insetForHeader ariaLabel="MIDI songs">
+        {(personalOnly?personal:starter).map((song,i)=><ListItem key={song.id||'starter'+i} title={song.title} subtitle={song.id?'My MIDI':'Starter song'} disabled={busy} onClick={()=>void select(song)}/>)}
+        {personalOnly&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
+      </VerticalList>
+  </Page>;
+}
+
+export function Player(){
+  const {prefs}=useContext(Context),nav=useNavigate();const canvas=useRef<HTMLCanvasElement>(null);
+  const [playing,setPlaying]=useState(false),[revision,setRevision]=useState(0);
+  const plan=useMemo(()=>planRanges(session.notes,prefs.count),[session.notes,prefs.count]);
+  const reduced=useMemo(()=>matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
+  useEffect(()=>{
+    if(!canvas.current || !session.notes.length)return;
+    const surface=canvas.current;let frame=0,last=performance.now(),paint=-Infinity,disposed=false;
+    const draw=()=>drawPiano(surface,session.notes,session.time,session.end,session.title,rangeAt(plan,session.time,reduced),prefs,session.playing);
+    const resize=new ResizeObserver(([entry])=>{surface.width=Math.max(1,Math.round(entry.contentRect.width));surface.height=Math.max(1,Math.round(entry.contentRect.height));draw();});resize.observe(surface);
+    const tick=(now:number)=>{
+      if(disposed||document.hidden)return;
+      if(session.playing){session.time+=(now-last)/1000*prefs.speed;
+        if(session.time>=session.end){if(prefs.repeat)session.time=-2;else{session.time=session.end;session.playing=false;setPlaying(false);}}}
+      last=now;if(now-paint>=1000/30-.5){draw();paint=now;}
+      if(session.playing)frame=requestAnimationFrame(tick);
+    };
+    const hidden=()=>{if(document.hidden){session.playing=false;setPlaying(false);cancelAnimationFrame(frame);}else draw();};
+    document.addEventListener('visibilitychange',hidden);draw();if(session.playing)frame=requestAnimationFrame(tick);
+    return ()=>{disposed=true;cancelAnimationFrame(frame);resize.disconnect();document.removeEventListener('visibilitychange',hidden);};
+  },[prefs,plan,playing,revision,reduced]);
+  useEffect(()=>()=>{session.playing=false;},[]);
+  if(!session.notes.length)return <Navigate to="/" replace/>;
+  const toggle=()=>{if(session.time>=session.end)session.time=-2;session.playing=!session.playing;setPlaying(session.playing);};
+  return <Page headerText="Play piano" enableSystemBarInset={false}>
+    <div className="player-shell"><div className="piano-region"><canvas ref={canvas} aria-label={`${session.title}: falling notes and keyboard. Playback shows scheduled notes, not your actual key presses.`}/></div>
+      <div className="action-dock"><ButtonRail>
+        <Button title={playing?'Pause':'Play'} alwaysShowText onClick={toggle}/>
+        <Button title="Restart" onClick={()=>{session.time=-2;setRevision(r=>r+1);}}/>
+        <Button title="Settings" onClick={()=>{session.playing=false;setPlaying(false);nav('/settings');}}/>
+      </ButtonRail></div>
+    </div>
+  </Page>;
+}
+
+export function Settings(){
+  const {prefs,setPrefs}=useContext(Context);
+  const plan=useMemo(()=>planRanges(session.notes,prefs.count),[prefs.count]);
+  const update=(patch:Partial<Preferences>)=>setPrefs(p=>({...p,...patch}));
+  const cycle=(values:number[],value:number)=>values[(values.indexOf(value)+1)%values.length];
+  const [lo,hi]=bounds(prefs.lockedIndex,prefs.count);
+  return <Page headerText="Display settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
+    <ListItem title="Follow notes" subtitle={prefs.follow?'Range shifts ahead of distant notes':`Locked: ${noteName(lo)}–${noteName(hi)}`} showSwitch checked={prefs.follow} onCheckedChange={follow=>update({follow,lockedIndex:follow?prefs.lockedIndex:rangeAt(plan,session.time,true).target})}/>
+    <ListItem title="Lower keys" subtitle="Move the locked range down an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)-7,prefs.count)})}/>
+    <ListItem title="Higher keys" subtitle="Move the locked range up an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)+7,prefs.count)})}/>
+    <ListItem title="Visible keys" subtitle={`${prefs.count} white keys · select to change`} onClick={()=>{const count=cycle([15,22,29],prefs.count);update({count,lockedIndex:clampIndex(prefs.lockedIndex,count)});}}/>
+    <ListItem title="Note lookahead" subtitle={`${prefs.lookahead} seconds`} onClick={()=>update({lookahead:cycle([3,4,6],prefs.lookahead)})}/>
+    <ListItem title="Playback speed" subtitle={`${Math.round(prefs.speed*100)}%`} onClick={()=>update({speed:cycle([.25,.5,.75,1,1.25,1.5],prefs.speed)})}/>
+    <ListItem title="Repeat song" showSwitch checked={prefs.repeat} onCheckedChange={repeat=>update({repeat})}/>
+  </VerticalList></Page>;
+}
