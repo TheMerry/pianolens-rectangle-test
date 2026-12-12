@@ -12,7 +12,14 @@ const out=new URL('../validation/',import.meta.url);mkdirSync(out,{recursive:tru
 const title=midiPath?'Für Elise':'Keyboard range shifts';
 await context.route('**/catalog.json',route=>route.fulfill({json:[{title,midi}]}));
 try{
-  await page.goto(url);await page.getByText('Starter songs',{exact:true}).click();
+  await page.goto(url);await page.getByText('My songs',{exact:true}).click();
+  await page.getByText('Für Elise',{exact:true}).click();
+  await page.getByRole('button',{name:'Play',exact:true}).click();
+  await page.waitForTimeout(100);
+  assert.equal(JSON.parse(await page.locator('canvas[data-playback]').getAttribute('data-playback')).playing,true);
+  await page.goBack();
+  assert.equal(await page.getByText('Refresh library',{exact:true}).count(),0);
+  await page.goBack();await page.getByText('Starter songs',{exact:true}).click();
   await page.getByText(title,{exact:true}).click();
   await page.getByRole('button',{name:'Play',exact:true}).click();
   await page.waitForTimeout(3400);

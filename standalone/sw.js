@@ -1,5 +1,5 @@
-const CACHE='pianolens-standalone-e08ce07977a8';
-const PRECACHE=["./","./index.html","./catalog.json","./library-config.json","./upload.html","./upload.js?v=d408d087bb3e","./assets/index-DmQ9K7lQ.css","./assets/index-vD5-Ryso.js"];
+const CACHE='pianolens-standalone-fde6e5a28ba1';
+const PRECACHE=["./","./index.html","./catalog.json","./library-config.json","./upload.html","./upload.js?v=d408d087bb3e","./assets/index-D98dMS7_.js","./assets/index-DmQ9K7lQ.css"];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(PRECACHE.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('pianolens-standalone-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{

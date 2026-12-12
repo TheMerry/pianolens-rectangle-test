@@ -1,6 +1,6 @@
 # PianoLens player
 
-Editable React/TypeScript source for the standalone deployment. MIDI parsing remains shared with the existing library service; existing reader credentials and IndexedDB cache names are preserved. No MIDI files or library access keys are committed.
+Editable React/TypeScript source for the standalone deployment. MIDI parsing remains shared with the existing library service; existing reader credentials and IndexedDB cache names are preserved. Approved public MIDI songs are embedded in src/songs.json. Library access keys are never committed.
 
 Route ledger:
 

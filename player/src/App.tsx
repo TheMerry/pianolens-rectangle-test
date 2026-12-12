@@ -11,7 +11,7 @@ import {SongLibrary,Player,Settings} from './screens';
 function Home(){
   const nav=useNavigate();
   return <Page headerText="PianoLens" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="PianoLens library">
-    <ListItem title="My songs" subtitle="Your uploaded MIDI library" onClick={()=>nav('/songs')}/>
+    <ListItem title="My songs" subtitle="Included songs, ready to play" onClick={()=>nav('/songs')}/>
     <ListItem title="Starter songs" subtitle="Scales, chords and range studies" onClick={()=>nav('/starter')}/>
     <ListItem title="Upload MIDI" subtitle="Add a file to your library" onClick={()=>location.assign('./upload.html')}/>
   </VerticalList></Page>;

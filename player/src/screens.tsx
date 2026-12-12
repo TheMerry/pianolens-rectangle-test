@@ -10,14 +10,18 @@ import {getReader,libraryFetch,type Song} from './library';
 import {drawPiano,type Note,type Preferences} from './renderer';
 import {planRanges,rangeAt,clampIndex,noteName,bounds} from './range.mjs';
 import {session,Context} from './state';
+import includedSongs from './songs.json';
 export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   const nav=useNavigate();
   const [starter,setStarter]=useState<Song[]>([]),[personal,setPersonal]=useState<Song[]>([]);
   const [status,setStatus]=useState('Loading songs…'),[busy,setBusy]=useState(false);
   const requestRef=useRef<AbortController|null>(null);
+  const normalTitle=(title:string)=>title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  const includedTitles=new Set(includedSongs.map(song=>normalTitle(song.title)));
+  const songs=personalOnly?[...includedSongs,...personal.filter(song=>!includedTitles.has(normalTitle(song.title)))]:starter;
   async function refresh(){
     requestRef.current?.abort();const c=new AbortController();requestRef.current=c;
-    const reader=getReader();if(!reader){setStatus('Open your saved glasses library link');return;}
+    const reader=getReader();if(!reader){setStatus('Included songs are ready');return;}
     setStatus('Loading library…');
     try {const result=await libraryFetch<Song[]>('list',reader,c.signal);
       if(!c.signal.aborted){setPersonal(result.value);setStatus(result.offline?'Saved library · offline':result.value.length?'Your MIDI library':'Library empty · upload MIDI');}
@@ -45,8 +49,8 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   }
   return <Page headerText={personalOnly?'My songs':'Starter songs'} enableSystemBarInset={false}>
       <VerticalList insetForHeader ariaLabel="MIDI songs">
-        {(personalOnly?personal:starter).map((song,i)=><ListItem key={song.id||'starter'+i} title={song.title} subtitle={song.id?'My MIDI':'Starter song'} disabled={busy} onClick={()=>void select(song)}/>)}
-        {personalOnly&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
+        {songs.map((song,i)=><ListItem key={song.id||'starter'+i} title={song.title} subtitle={personalOnly?(song.midi?'Included song':'My MIDI'):'Starter song'} disabled={busy} onClick={()=>void select(song)}/>)}
+        {personalOnly&&getReader()&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
       </VerticalList>
   </Page>;
 }

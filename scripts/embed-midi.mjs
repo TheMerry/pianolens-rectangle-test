@@ -1,0 +1,16 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {loadMidi} from '../library-service/midi.js';
+const [file,title]=process.argv.slice(2);
+if(!file||!title)throw Error('Usage: node scripts/embed-midi.mjs <MIDI path> <song title>');
+const bytes=readFileSync(file),notes=loadMidi(new Uint8Array(bytes));
+const duration=notes.reduce((end,n)=>Math.max(end,n.startTime+n.duration),0);
+if(notes.length>20000||duration>86400)throw Error('MIDI exceeds player limits');
+const path=new URL('../player/src/songs.json',import.meta.url);
+const songs=JSON.parse(readFileSync(path,'utf8'));
+const id='included-'+createHash('sha256').update(bytes).digest('hex').slice(0,16);
+const entry={id,title,midi:bytes.toString('base64'),noteCount:notes.length,duration};
+const index=songs.findIndex(song=>song.id===id);
+if(index<0)songs.push(entry);else songs[index]=entry;
+writeFileSync(path,JSON.stringify(songs,null,2)+'\n');
+console.log(`Embedded ${title}: ${notes.length} notes`);

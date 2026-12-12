@@ -2,11 +2,13 @@
 
 `npm ci`, then `npm run build`. The production build is exported into `../standalone/`, which remains the existing Render static site's publish directory. `npm run preview -- --host 127.0.0.1 --port 4173` serves the production build locally.
 
-The home menu opens My songs, Starter songs or the existing MIDI uploader. The player has Play/Pause, Restart and Settings in a bottom control rail. System Back returns from Settings to the paused song, or from the player to its originating song list.
+The home menu opens My songs, Starter songs or the existing MIDI uploader. My songs includes Für Elise and the test scale directly in the app, with no account, library link or pairing. The player has Play/Pause, Restart and Settings in a bottom control rail. System Back returns from Settings to the paused song, or from the player to its originating song list.
 
 Follow notes starts enabled. The display keeps a steady range while notes fit, gives advance lower/higher cues, then shifts smoothly. Very wide passages show arrows when notes lie outside the visible range. Settings can lock the current range, move it by an octave, change visible white-key count (15/22/29), choose 3/4/6 seconds of note lookahead, select 25–150% speed, or repeat the song. Key highlights show scheduled MIDI notes; this version does not listen to the piano or produce piano sound.
 
-Existing library links, owner links, localStorage and IndexedDB formats are retained. The upgrade never lists or commits credentials or MIDI files. Same-origin service-worker caching keeps the shell available offline after a successful load. Personal songs must first be loaded on the device; storage availability and persistence depend on the browser/glasses.
+Existing library links, owner links, localStorage and IndexedDB formats are retained for optional private uploads. Built-in songs are intentionally public and committed in `src/songs.json`; access credentials are never committed. Same-origin service-worker caching keeps the shell and included songs available offline after a successful load. Private songs must first be loaded on the device; storage availability and persistence depend on the browser/glasses.
+
+To add another built-in MIDI, run `node scripts/embed-midi.mjs <path> <title>` from the repository root, rebuild the player, and publish the resulting source and standalone assets. Only embed files approved for inclusion in the public app. Uploading to a private library alone does not publish a song into the built-in catalogue.
 
 Tests: `npm test` at repository root checks timing and range planning. `node scripts/test-player.mjs [local-midi-path]` checks playback, navigation and library responses against a running preview and an isolated Chrome debugging endpoint on port 9337. The optional local MIDI stays outside Git.
 
