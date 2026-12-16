@@ -1,0 +1,8 @@
+{
+  "name": "PianoLens",
+  "description": "Practise piano with falling notes and hand-by-hand loops.",
+  "appearance": {
+    "theme_color": "#39E5CE",
+    "icon": { "src": "/icons/piano.svg", "type": "monochrome" }
+  }
+}
