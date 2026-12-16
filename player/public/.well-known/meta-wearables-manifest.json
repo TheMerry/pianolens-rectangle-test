@@ -1,4 +1,5 @@
 {
+  "version": 1,
   "name": "PianoLens",
   "description": "Practise piano with falling notes and hand-by-hand loops.",
   "appearance": {
