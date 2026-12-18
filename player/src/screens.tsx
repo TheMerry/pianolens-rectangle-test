@@ -19,7 +19,24 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   const requestRef=useRef<AbortController|null>(null);
   const normalTitle=(title:string)=>title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
   const includedTitles=new Set(includedSongs.map(song=>normalTitle(song.title)));
-  const songs=personalOnly?[...includedSongs,...personal.filter(song=>!includedTitles.has(normalTitle(song.title)))]:starter;
+  const songs=personalOnly?[
+    ...includedSongs.filter(song=>!song.title.startsWith('PianoLens test scale')),
+    ...personal.filter(song=>!includedTitles.has(normalTitle(song.title))),
+    ...includedSongs.filter(song=>song.title.startsWith('PianoLens test scale')),
+  ]:starter;
+  const orderKey='pianolens.song-order.v1';
+  const [sorting,setSorting]=useState(false);
+  const [order,setOrder]=useState<string[]>(()=>{
+    try{const saved=JSON.parse(localStorage.getItem(orderKey)||'[]');return Array.isArray(saved)?saved:[];}catch{return [];}
+  });
+  const rank=(song:Song)=>{const i=order.indexOf(song.id||'');return i<0?order.length:i;};
+  if(personalOnly)songs.sort((a,b)=>rank(a)-rank(b));
+  function moveFirst(song:Song){
+    if(!song.id)return;
+    const next=[song.id,...order.filter(id=>id!==song.id)];
+    setOrder(next);
+    try{localStorage.setItem(orderKey,JSON.stringify(next));}catch{/* Keep session order. */}
+  }
   async function refresh(){
     requestRef.current?.abort();const c=new AbortController();requestRef.current=c;
     const reader=getReader();if(!reader){setStatus('Included songs are ready');return;}
@@ -41,17 +58,19 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
         selected=(await libraryFetch<Song>('song',reader,c.signal,song.id)).value;}
       if(c.signal.aborted)return;if(!selected.midi)throw Error('MIDI file unavailable');
       const notes=prepareHands(loadMidi(Uint8Array.from(atob(selected.midi),v=>v.charCodeAt(0))));
-      if(notes.length>20000)throw Error('Song exceeds 20,000 notes');
+      if(notes.length>25000)throw Error('Song exceeds 25,000 notes');
       const end=notes.reduce((m:number,n:Note)=>Math.max(m,n.startTime+n.duration),0);
       if(!Number.isFinite(end)||end>86400)throw Error('Song exceeds 24 hours');
       Object.assign(session,{notes,title:selected.title,end,time:0,playing:false,countdown:0,loop:{enabled:false,start:0,end:Math.min(10,end)}});nav('/play');
     }catch(error){if(!c.signal.aborted)setStatus(error instanceof Error?error.message:'Unable to open song');}
     finally{if(!c.signal.aborted)setBusy(false);}
   }
-  return <Page headerText={personalOnly?'My songs':'Starter songs'} enableSystemBarInset={false}>
+  return <Page headerText={personalOnly?'My songs ('+songs.length+')':'Starter songs'} enableSystemBarInset={false}>
       <VerticalList insetForHeader ariaLabel="MIDI songs">
-        {songs.map((song,i)=><ListItem key={song.id||'starter'+i} title={song.title} subtitle={personalOnly?(song.midi?'Included song':'My MIDI'):'Starter song'} disabled={busy} onClick={()=>void select(song)}/>)}
-        {personalOnly&&getReader()&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
+        {personalOnly&&sorting&&<ListItem title="Done" subtitle="Return to playback" onClick={()=>setSorting(false)}/>}
+        {songs.map((song,i)=><ListItem key={song.id||'starter'+i} title={song.title} subtitle={sorting?'Move to top':personalOnly?(song.midi?'Included song':'My MIDI'):'Starter song'} disabled={busy} onClick={()=>sorting?moveFirst(song):void select(song)}/>)}
+        {personalOnly&&!sorting&&<ListItem title="Reorder songs" subtitle="Choose songs to move to the top" onClick={()=>setSorting(true)}/>}
+        {personalOnly&&!sorting&&getReader()&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
       </VerticalList>
   </Page>;
 }

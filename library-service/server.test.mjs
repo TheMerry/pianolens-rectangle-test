@@ -39,7 +39,7 @@ test('invalid MIDI, unsupported format, excessive size and note counts are rejec
   const lib=await create(f);assert.equal((await upload(f,lib,Buffer.from('<html>not MIDI</html>'))).status,422);
   const format=Buffer.from(scale);format[9]=2;assert.equal((await upload(f,lib,format)).status,422);
   assert.equal((await upload(f,lib,Buffer.alloc(5_000_001))).status,413);
-  const track=Buffer.concat([...Array.from({length:20001},()=>Buffer.from([0,0x90,60,80,1,0x80,60,0])),Buffer.from([0,255,47,0])]);
+  const track=Buffer.concat([...Array.from({length:25001},()=>Buffer.from([0,0x90,60,80,1,0x80,60,0])),Buffer.from([0,255,47,0])]);
   const header=Buffer.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,0,0]);header.writeUInt32BE(track.length,18);
   assert.equal((await upload(f,lib,Buffer.concat([header,track]))).status,422);
   const invalid=await f.request(route(lib),{method:'POST',key:lib.writeKey,body:{title:'Bad encoding',midi:'!!!!'}});assert.equal(invalid.status,400);

@@ -82,7 +82,7 @@ Browser IndexedDB caches selected songs where supported; the static service
 worker excludes API responses. Offline persistence on actual glasses still
 requires testing.
 
-Limits: standard MIDI 0/1 with PPQ, 5 MB, 20,000 notes, 24 hours per song;
+Limits: standard MIDI 0/1 with PPQ, 5 MB, 25,000 notes, 24 hours per song;
 50 songs / 50 MB per library; 32 libraries / 250 MB total. Validation runs in
 at most two 64 MB worker threads, with a three-second deadline. Duplicate content
 deduplicates. No deletion UI or independent cloud backup in this milestone.
