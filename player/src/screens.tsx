@@ -77,18 +77,13 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
 }
 
 export function Player(){
-  const {prefs,setPrefs}=useContext(Context),nav=useNavigate();const canvas=useRef<HTMLCanvasElement>(null);
+  const {prefs}=useContext(Context),nav=useNavigate();const canvas=useRef<HTMLCanvasElement>(null);
   const [playing,setPlaying]=useState(false),[revision,setRevision]=useState(0);
   const [audio]=useState(()=>new PianoAudio());
   const [failed,setFailed]=useState(false);
-  const enableSound=()=>void audio.enable().catch(()=>{
-    audio.stop();setFailed(true);setPrefs(p=>({...p,sound:false}));
+  const enableSound=()=>void audio.enable().then(()=>setFailed(false)).catch(()=>{
+    audio.stop();setFailed(true);
   });
-  const switchSound=()=>{
-    setFailed(false);
-    if(prefs.sound)audio.stop();else enableSound();
-    setPrefs(p=>({...p,sound:!prefs.sound}));
-  };
   const notes=useMemo(()=>handNotes(session.notes,prefs.hand),[session.notes,prefs.hand]);
   const plan=useMemo(()=>planRanges(notes,prefs.count),[notes,prefs.count]);
   const reduced=useMemo(()=>matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
@@ -101,7 +96,7 @@ export function Player(){
       if(disposed||document.hidden)return;
       advancePractice(session,(now-last)/1000,prefs);if(!session.playing)setPlaying(false);
       if(!session.playing||session.countdown>0)audio.stop();
-      else if(prefs.sound)audio.sync(notes,session.time,prefs.speed,session.loop.enabled?session.loop.end:session.end);
+      else audio.sync(notes,session.time,prefs.speed,session.loop.enabled?session.loop.end:session.end);
       last=now;if(now-paint>=1000/30-.5){draw();paint=now;}
       if(session.playing)frame=requestAnimationFrame(tick);
     };
@@ -111,13 +106,12 @@ export function Player(){
   },[prefs,plan,playing,revision,reduced]);
   useEffect(()=>()=>{audio.close();session.playing=false;},[audio]);
   if(!session.notes.length)return <Navigate to="/" replace/>;
-  const toggle=()=>{if(session.playing){session.playing=false;session.countdown=0;}else {if(prefs.sound)enableSound();startPractice(session);}setPlaying(session.playing);};
-  return <Page headerText="Play piano" enableSystemBarInset={false}>
+  const toggle=()=>{if(session.playing){session.playing=false;session.countdown=0;}else {enableSound();startPractice(session);}setPlaying(session.playing);};
+  return <Page headerText={failed?'Sound unavailable':'Play piano'} enableSystemBarInset={false}>
     <div className="player-shell"><div className="piano-region"><canvas ref={canvas} aria-label={`${session.title}: falling notes and keyboard. Playback shows scheduled notes, not your actual key presses.`}/></div>
       <div className="action-dock"><ButtonRail>
         <Button title={playing?'Pause':'Play'} alwaysShowText disabled={!notes.length} onClick={toggle}/>
         <Button title="Restart" onClick={()=>{session.time=session.loop.enabled?session.loop.start:0;session.countdown=session.playing?3:0;setRevision(r=>r+1);}}/>
-        <Button title={failed?'Sound unavailable':prefs.sound?'Sound on':'Sound off'} alwaysShowText onClick={switchSound}/>
         <Button title="Settings" onClick={()=>{session.playing=false;setPlaying(false);nav('/settings');}}/>
       </ButtonRail></div>
     </div>

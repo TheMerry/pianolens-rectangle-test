@@ -2,14 +2,14 @@ import {createContext} from 'react';
 import {WHITES,clampIndex} from './range.mjs';
 import type {Note,Preferences} from './renderer';
 export const PREF_KEY='pianolens.display.v2';
-export const defaults:Preferences={count:22,lookahead:4,follow:true,lockedIndex:WHITES.indexOf(48),speed:1,sound:false,repeat:false,hand:'both'};
+export const defaults:Preferences={count:22,lookahead:4,follow:true,lockedIndex:WHITES.indexOf(48),speed:1,repeat:false,hand:'both'};
 export function readPreferences():Preferences {
   try {
     const s=JSON.parse(localStorage.getItem(PREF_KEY)||'null')||{};
     const count=[15,22,29].includes(s.count)?s.count:22;
     return {...defaults,count,lookahead:[3,4,6].includes(s.lookahead)?s.lookahead:4,
       speed:[.25,.5,.75,1,1.25,1.5].includes(s.speed)?s.speed:1,
-      sound:s.sound===true,repeat:s.repeat===true,follow:s.follow!==false,
+      repeat:s.repeat===true,follow:s.follow!==false,
       hand:['left','right'].includes(s.hand)?s.hand:'both',
       lockedIndex:Number.isInteger(s.lockedIndex)?clampIndex(s.lockedIndex,count):defaults.lockedIndex};
   }catch{return defaults;}
