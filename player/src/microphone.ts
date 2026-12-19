@@ -44,7 +44,7 @@ export function hearPiano(expected:()=>number[],advance:()=>void,hint:(s:string)
         last=time;analyser.getFloatTimeDomainData(samples);
         const {notes,onsets}=detector.process(samples.subarray(samples.length-count),now);
         const keys=expected();
-        ringing=ringing.filter(n=>notes.includes(n)&&!onsets.includes(n));
+        ringing=ringing.filter(n=>notes.includes(n));
         if(matches(keys,notes,onsets,now)){
           ringing=[...keys];
           advance();shown='';lastChange=now;

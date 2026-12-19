@@ -12,6 +12,13 @@ test('a sustained piano key cannot advance a repeated note',()=>{
   assert.equal(hear([60],[60],[],420),true);
 });
 
+test('a fading previous key can overlap the next attack',()=>{
+  const hear=microphoneMatcher();
+  assert.equal(hear([62],[60,62],[62],0),false);
+  assert.equal(hear([62],[62],[],60),false);
+  assert.equal(hear([62],[62],[],120),true);
+});
+
 test('microphone waits for a stable complete chord',()=>{
   const hear=microphoneMatcher(),chord=[60,64,67];
   assert.equal(hear(chord,[60],[60],0),false);
