@@ -1,3 +1,5 @@
+import {glass} from './glass';
+import {icons} from './icons';
 import {uniqueUploads,bookmark,historyMap,identity,label,enqueue,orderKey,read,summary,sync} from './collection';
 
 import {connectKeys,groups,match} from './keyboard';
@@ -90,23 +92,23 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   }
   return <Page headerText={personalOnly?'My songs ('+songs.length+')':'Starter songs'} enableSystemBarInset={false}>
       <VerticalList insetForHeader ariaLabel="MIDI songs">
-        {personalOnly&&sorting&&<ListItem title="Done" subtitle="Return to playback" onClick={()=>setSorting(false)}/>}
-        {problem&&<ListItem title="Could not open song" subtitle={problem} onClick={()=>report('')}/>}
-        {songs.filter(s=>!onlyFav||historyMap[identity(s)]?.favourite).map((song,i)=><ListItem key={song.id||'starter'+i} title={label(song)} subtitle={sorting?'Move to top':summary(song)} disabled={busy} onClick={()=>sorting?moveFirst(song):void select(song)}/>)}
-        {personalOnly&&!sorting&&<ListItem title="Starter songs" subtitle="Scales and simple chords" onClick={()=>nav('/starter')}/>}
-        {personalOnly&&!sorting&&<ListItem title={onlyFav?'Show all songs':'Favourites'} subtitle={onlyFav?(songs.some(s=>historyMap[identity(s)]?.favourite)?'Select to clear filter':'No favourites yet'):'Mark favourites after choosing a song'} onClick={()=>filter(!onlyFav)}/>}
-        {personalOnly&&!sorting&&<ListItem title="Reorder songs" subtitle="Choose songs to move to the top" onClick={()=>setSorting(true)}/>}
-        {personalOnly&&!sorting&&!getReader()&&<ListItem title="Link my glasses" subtitle="Show a private code" onClick={()=>nav('/link')}/>}
-        {personalOnly&&!sorting&&getReader()&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
+        {personalOnly&&sorting&&<ListItem material={glass()} title="Done" subtitle="Return to playback" onClick={()=>setSorting(false)}/>}
+        {problem&&<ListItem material={glass()} title="Could not open song" subtitle={problem} onClick={()=>report('')}/>}
+        {songs.filter(s=>!onlyFav||historyMap[identity(s)]?.favourite).map((song,i)=><ListItem material={glass()} icon={historyMap[identity(song)]?.favourite?icons.star:icons.music} iconTintColor="accent" key={song.id||'starter'+i} title={label(song)} subtitle={sorting?'Move to top':summary(song)} disabled={busy} onClick={()=>sorting?moveFirst(song):void select(song)}/>)}
+        {personalOnly&&!sorting&&<ListItem material={glass()} icon={icons.piano} iconTintColor="accent" title="Starter songs" subtitle="Scales and simple chords" onClick={()=>nav('/starter')}/>}
+        {personalOnly&&!sorting&&<ListItem material={glass()} title={onlyFav?'Show all songs':'Favourites'} subtitle={onlyFav?(songs.some(s=>historyMap[identity(s)]?.favourite)?'Select to clear filter':'No favourites yet'):'Mark favourites after choosing a song'} onClick={()=>filter(!onlyFav)}/>}
+        {personalOnly&&!sorting&&<ListItem material={glass()} title="Reorder songs" subtitle="Choose songs to move to the top" onClick={()=>setSorting(true)}/>}
+        {personalOnly&&!sorting&&!getReader()&&<ListItem material={glass()} title="Link my glasses" subtitle="Show a private code" onClick={()=>nav('/link')}/>}
+        {personalOnly&&!sorting&&getReader()&&<ListItem material={glass()} title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
       </VerticalList>
   </Page>;
 }
 
 function Transport({playing,disabled,onPlay,onRestart,onSettings}:{playing:boolean;disabled:boolean;onPlay:()=>void;onRestart:()=>void;onSettings:()=>void}){
   return <ButtonRail>
-    <Button title={playing?'Pause':'Play'} alwaysShowText disabled={disabled} onClick={onPlay}/>
-    <Button title="Restart" onClick={onRestart}/>
-    <Button title="Settings" onClick={onSettings}/>
+    <Button material={glass()} title={playing?'Pause':'Play'} alwaysShowText disabled={disabled} onClick={onPlay}/>
+    <Button material={glass()} title="Restart" onClick={onRestart}/>
+    <Button material={glass()} title="Settings" onClick={onSettings}/>
   </ButtonRail>;
 }
 export function Player(){
@@ -214,22 +216,22 @@ export function Settings(){
   const cycle=(values:number[],value:number)=>values[(values.indexOf(value)+1)%values.length];
   const [lo,hi]=bounds(prefs.lockedIndex,prefs.count);
   return <Page headerText="Practice settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
-    <ListItem title="Audio player" subtitle={prefs.media?'Media · select to try Web Audio':'Web Audio · select to try Media'} onClick={()=>update({media:!prefs.media})}/>
-    <ListItem title="Practice hand" subtitle={prefs.hand==='both'?'Both hands':prefs.hand==='left'?'Left hand only':'Right hand only'} onClick={()=>update({hand:prefs.hand==='both'?'left':prefs.hand==='left'?'right':'both'})}/>
+    <ListItem material={glass()} title="Audio player" subtitle={prefs.media?'Media · select to try Web Audio':'Web Audio · select to try Media'} onClick={()=>update({media:!prefs.media})}/>
+    <ListItem material={glass()} title="Practice hand" subtitle={prefs.hand==='both'?'Both hands':prefs.hand==='left'?'Left hand only':'Right hand only'} onClick={()=>update({hand:prefs.hand==='both'?'left':prefs.hand==='left'?'right':'both'})}/>
     {session.notes.length>0&&session.mode!=='Learn'&&<>
-    <ListItem title="Passage loop" subtitle={`${formatTime(session.loop.start)}–${formatTime(session.loop.end)}`} showSwitch checked={session.loop.enabled} onCheckedChange={enabled=>changePractice(()=>{session.loop.enabled=enabled;})}/>
-    {session.mode==='Practise'&&<ListItem title="Build speed" subtitle="Add 5% after each loop, up to 150%" showSwitch checked={session.ramp} onCheckedChange={v=>changePractice(()=>{session.ramp=v;})}/>}
-    <ListItem title="Set loop start" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.start=Math.max(0,Math.min(session.time,session.end-1));session.loop.end=Math.min(session.end,Math.max(session.loop.end,session.loop.start+1));})}/>
-    <ListItem title="Set loop end" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.end=Math.min(session.end,Math.max(session.loop.start+1,session.time));})}/>
-    <ListItem title="Forward 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.min(session.end,session.time+5);})}/>
-    <ListItem title="Back 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.max(0,session.time-5);})}/>
+    <ListItem material={glass()} title="Passage loop" subtitle={`${formatTime(session.loop.start)}–${formatTime(session.loop.end)}`} showSwitch checked={session.loop.enabled} onCheckedChange={enabled=>changePractice(()=>{session.loop.enabled=enabled;})}/>
+    {session.mode==='Practise'&&<ListItem material={glass()} title="Build speed" subtitle="Add 5% after each loop, up to 150%" showSwitch checked={session.ramp} onCheckedChange={v=>changePractice(()=>{session.ramp=v;})}/>}
+    <ListItem material={glass()} title="Set loop start" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.start=Math.max(0,Math.min(session.time,session.end-1));session.loop.end=Math.min(session.end,Math.max(session.loop.end,session.loop.start+1));})}/>
+    <ListItem material={glass()} title="Set loop end" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.end=Math.min(session.end,Math.max(session.loop.start+1,session.time));})}/>
+    <ListItem material={glass()} title="Forward 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.min(session.end,session.time+5);})}/>
+    <ListItem material={glass()} title="Back 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.max(0,session.time-5);})}/>
     </>}
-    <ListItem title="Follow notes" subtitle={prefs.follow?'Range shifts ahead of distant notes':`Locked: ${noteName(lo)}–${noteName(hi)}`} showSwitch checked={prefs.follow} onCheckedChange={follow=>update({follow,lockedIndex:follow?prefs.lockedIndex:rangeAt(plan,session.time,true).target})}/>
-    <ListItem title="Lower keys" subtitle="Move the locked range down an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)-7,prefs.count)})}/>
-    <ListItem title="Higher keys" subtitle="Move the locked range up an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)+7,prefs.count)})}/>
-    <ListItem title="Visible keys" subtitle={`${prefs.count} white keys · select to change`} onClick={()=>{const count=cycle([15,20,22,29],prefs.count);update({count,lockedIndex:clampIndex(prefs.lockedIndex,count)});}}/>
-    <ListItem title="Note lookahead" subtitle={`${prefs.lookahead} seconds`} onClick={()=>update({lookahead:cycle([3,4,6],prefs.lookahead)})}/>
-    <ListItem title="Playback speed" subtitle={`${Math.round(prefs.speed*100)}%`} onClick={()=>update({speed:cycle([.25,.5,.75,1,1.25,1.5],prefs.speed)})}/>
-    <ListItem title="Repeat song" showSwitch checked={prefs.repeat} onCheckedChange={repeat=>update({repeat})}/>
+    <ListItem material={glass()} title="Follow notes" subtitle={prefs.follow?'Range shifts ahead of distant notes':`Locked: ${noteName(lo)}–${noteName(hi)}`} showSwitch checked={prefs.follow} onCheckedChange={follow=>update({follow,lockedIndex:follow?prefs.lockedIndex:rangeAt(plan,session.time,true).target})}/>
+    <ListItem material={glass()} title="Lower keys" subtitle="Move the locked range down an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)-7,prefs.count)})}/>
+    <ListItem material={glass()} title="Higher keys" subtitle="Move the locked range up an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)+7,prefs.count)})}/>
+    <ListItem material={glass()} title="Visible keys" subtitle={`${prefs.count} white keys · select to change`} onClick={()=>{const count=cycle([15,20,22,29],prefs.count);update({count,lockedIndex:clampIndex(prefs.lockedIndex,count)});}}/>
+    <ListItem material={glass()} title="Note lookahead" subtitle={`${prefs.lookahead} seconds`} onClick={()=>update({lookahead:cycle([3,4,6],prefs.lookahead)})}/>
+    <ListItem material={glass()} title="Playback speed" subtitle={`${Math.round(prefs.speed*100)}%`} onClick={()=>update({speed:cycle([.25,.5,.75,1,1.25,1.5],prefs.speed)})}/>
+    <ListItem material={glass()} title="Repeat song" showSwitch checked={prefs.repeat} onCheckedChange={repeat=>update({repeat})}/>
   </VerticalList></Page>;
 }

@@ -5,3 +5,28 @@ html,body,#root{width:100%;height:100%;margin:0;background:var(--uit-color-backg
 .piano-region{min-height:0;min-width:0;padding-block-start:min(12%,12vh);}
 .piano-region canvas{display:block;width:100%;height:100%;}
 .action-dock{min-inline-size:0;padding-block-end:var(--uit-spacing-xsmall)}
+
+/* GlassLab on an additive display. Keep the unlit window black. */
+html:root{
+  --uit-color-background-surface:#102d32;
+  --uit-color-container-primary-idle:#102d32;
+  --uit-color-container-secondary-idle:#10262d;
+  --uit-color-container-primary-target-step1:#349681;
+  --uit-color-container-primary-target-step2:#1b6459;
+  --uit-color-container-primary-target-step3:#10413e;
+  --uit-color-container-primary-target-step4:#0a2e32;
+  --uit-color-container-secondary-target-step1:#348e7e;
+  --uit-color-container-secondary-target-step2:#195b53;
+  --uit-color-container-secondary-target-step3:#103b3b;
+  --uit-color-container-secondary-target-step4:#09282b;
+  --uit-color-container-glow:#86f8da;
+  --uit-color-interactive-stroke-targeted:#86f8da;
+  --uit-color-icon-accent:#89ffe0;
+  --uit-color-text-accent:#89ffe0;
+  --uit-color-text-secondary:#b6dfd8;
+  --uit-color-control-active:#80efd1;
+  --uit-color-control-active-background:#175950;
+  --uit-color-button-primary-background:#13544c;
+  --uit-color-button-primary-targeted-background:#1b6459;
+  --uit-color-button-primary-targeted-highlight:#80efd1;
+}
