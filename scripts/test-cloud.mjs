@@ -40,7 +40,7 @@ try{
  await web.goto(base+'/songs');await web.getByText('Evening scale',{exact:true}).waitFor();
  await web.waitForFunction(()=>document.body.innerText.indexOf('Evening scale')<document.body.innerText.indexOf('Turkish March'));
  console.log('PASS shared song order');
- await g.addInitScript(()=>{const keyboard=window.keys={state:'connected'};Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({inputs:[keyboard]})});});
+ await g.addInitScript(()=>{localStorage.setItem('pianolens.display.v2',JSON.stringify({midiInput:true}));const keyboard=window.keys={state:'connected'};Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>({inputs:[keyboard]})});});
  await g.goto(base+'/songs');await click(g,'PianoLens test scale C4–C5');await click(g,'Learn');await click(g,'Play');
  await g.waitForFunction(()=>window.keys.onmidimessage);
  const key=async n=>g.evaluate(n=>window.keys.onmidimessage?.({data:[n<0?128:144,Math.abs(n),80]}),n);

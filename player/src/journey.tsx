@@ -34,6 +34,7 @@ export function Recent(){
 }
 export function Setup({imports=false}){
   const nav=useNavigate(),[message,set]=useState('Connect a keyboard, then select here');
+  const {prefs}=useContext(Context);
   const [device,link]=useState<MIDIAccess>();
   useEffect(()=>{if(device)return connectKeys(device,(k,down)=>{if(down)set('Detected '+noteName(k));},ok=>set(ok?'Play any key':'Plug in a keyboard'));},[device]);
   const [details,show]=useState(false);
@@ -44,10 +45,10 @@ export function Setup({imports=false}){
     {!imports&&<ListItem material={glass()} title="Manage songs" subtitle="Import, search and rename on phone or computer" onClick={()=>nav('/import')}/>}
     {!imports&&<>
       <ListItem material={glass()} title="Controls" subtitle="Move to choose, select to play, Back to return. Purple is left, blue is right." onClick={()=>nav('/songs')}/>
-      <ListItem material={glass()} title="Check keyboard" subtitle={message} onClick={async()=>{try{if(!navigator.requestMIDIAccess)return set('Try a browser with keyboard input');link(await navigator.requestMIDIAccess());}catch{set('Allow keyboard access and try again');}}}/>
-      <ListItem material={glass()} title="Acoustic piano" subtitle="Follow the keys in Play Along. No microphone required." onClick={()=>nav('/songs')}/>
+      {prefs.midiInput&&<ListItem material={glass()} title="Check keyboard" subtitle={message} onClick={async()=>{try{if(!navigator.requestMIDIAccess)return set('Try a browser with keyboard input');link(await navigator.requestMIDIAccess());}catch{set('Allow keyboard access and try again');}}}/>}
+      <ListItem material={glass()} title="Acoustic piano" subtitle="Choose Learn, press Play and allow the mic. Play each highlighted note. Pause stops listening." onClick={()=>nav('/songs')}/>
       <ListItem material={glass()} title="Practice settings" subtitle="Speed, hands, keys and audio" onClick={()=>nav('/settings')}/>
-      <ListItem material={glass()} title="Diagnostics" subtitle={details?[(getReader()?'Library linked':'No library link'),('requestMIDIAccess' in navigator?'MIDI API':'No MIDI API'),('AudioContext' in window?'Web Audio':'No Web Audio')].join(' · '):'Check device capabilities'} onClick={()=>show(!details)}/>
+      <ListItem material={glass()} title="Diagnostics" subtitle={details?[(getReader()?'Library linked':'No library link'),(typeof navigator.mediaDevices?.getUserMedia==='function'?'Mic API':'Mic unavailable'),('AudioContext' in window?'Web Audio':'No Web Audio')].join(' · '):'Check device capabilities'} onClick={()=>show(!details)}/>
     </>}
   </VerticalList></Page>;
 }
@@ -71,7 +72,7 @@ export function Choices(){
     <ListItem material={glass()} icon={icons.play} iconTintColor="accent" title="Play Along" subtitle="Follow the falling notes" onClick={()=>choose('Play Along')}/>
     {access.practice&&<ListItem material={glass()} icon={icons.loop} iconTintColor="accent" title="Practise" subtitle="Repeat the next 10 seconds" onClick={()=>choose('Practise')}/>}
     <ListItem material={glass()} icon={icons.listen} iconTintColor="accent" title="Listen" subtitle="Hear the whole arrangement" onClick={()=>choose('Listen')}/>
-    {access.learn&&<ListItem material={glass()} icon={icons.piano} iconTintColor="accent" title="Learn" subtitle={'requestMIDIAccess' in navigator?'Wait for each note on a MIDI keyboard':'Requires a compatible MIDI browser'} onClick={()=>'requestMIDIAccess' in navigator?choose('Learn'):nav('/setup')}/>}
+    {access.learn&&<ListItem material={glass()} icon={icons.piano} iconTintColor="accent" title="Learn" subtitle={prefs.midiInput&&'requestMIDIAccess' in navigator?'Wait for your MIDI keyboard':'Use the mic and wait for each note'} onClick={()=>choose('Learn')}/>}
     <ListItem material={glass()} title="Speed" subtitle={Math.round(prefs.speed*100)+'% · select to change'} onClick={()=>setPrefs(p=>({...p,speed:p.speed>=1.5?.25:p.speed+.25}))}/>
     <ListItem material={glass()} title="Start from" subtitle={formatTime(session.time)+' · next quarter'} onClick={()=>{session.time=((Math.floor(session.time/session.end*4)+1)%4)*session.end/4;refresh(n=>n+1);}}/>
     <ListItem material={glass()} title="Favourite" showSwitch checked={fav} onCheckedChange={v=>{amend(session.id,session.title,{favourite:v});set(v);}}/>

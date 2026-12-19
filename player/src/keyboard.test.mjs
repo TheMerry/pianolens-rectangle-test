@@ -1,4 +1,24 @@
 import {test} from 'node:test';
+import {microphoneMatcher} from './acoustic/match.ts';
+
+test('a sustained piano key cannot advance a repeated note',()=>{
+  const hear=microphoneMatcher();
+  assert.equal(hear([60],[60],[60],0),false);
+  assert.equal(hear([60],[60],[],60),true);
+  assert.equal(hear([60],[60],[],120),false);
+  assert.equal(hear([60],[60],[],240),false);
+  assert.equal(hear([60],[],[],300),false);
+  assert.equal(hear([60],[60],[60],360),false);
+  assert.equal(hear([60],[60],[],420),true);
+});
+
+test('microphone waits for a stable complete chord',()=>{
+  const hear=microphoneMatcher(),chord=[60,64,67];
+  assert.equal(hear(chord,[60],[60],0),false);
+  assert.equal(hear(chord,[60,64,68],[64,68],80),false);
+  assert.equal(hear(chord,chord,[67],150),false);
+  assert.equal(hear(chord,chord,[],210),true);
+});
 import assert from 'node:assert/strict';
 import {groups,match,connectKeys} from './keyboard.ts';
 import {midiTitle} from '../../library-service/midi.js';

@@ -1,3 +1,4 @@
+import {hearPiano} from './microphone';
 import {glass} from './glass';
 import {icons} from './icons';
 import {uniqueUploads,bookmark,historyMap,identity,label,enqueue,orderKey,read,summary,sync} from './collection';
@@ -142,6 +143,22 @@ export function Player(){
     let index=targets.findIndex(g=>g.at>=session.time-.001);
     if(index<0)index=0;
     const target=()=>{session.time=targets[index].at;say(match(targets[index].keys,held));setRevision(n=>n+1);};
+    const advance=()=>{
+      held.clear();
+      if(++index<targets.length)target();
+      else{
+        session.time=session.end;session.playing=false;setPlaying(false);
+        say('Lesson complete');bookmark();disconnect();
+      }
+    };
+    if(!prefs.midiInput||!navigator.requestMIDIAccess){
+      target();
+      detach.current=hearPiano(()=>targets[index].keys,advance,say,message=>{
+        if(ticket!==generation.current)return;
+        say(message);session.playing=false;setPlaying(false);
+      });
+      return;
+    }
     try{
       const input=await navigator.requestMIDIAccess();
       if(ticket!==generation.current)return;
@@ -151,12 +168,7 @@ export function Player(){
         held.add(pitch);
         const feedback=match(targets[index].keys,held);
         if(feedback){say(feedback);return;}
-        held.clear();
-        if(++index<targets.length)target();
-        else{
-          session.time=session.end;session.playing=false;setPlaying(false);
-          say('Lesson complete');bookmark();disconnect();
-        }
+        advance();
       },connected=>{held.clear();if(connected)target();else say('Connect a keyboard');});
     }catch{if(ticket===generation.current){say('Allow keyboard access');session.playing=false;setPlaying(false);}}
   }
@@ -216,6 +228,7 @@ export function Settings(){
   const cycle=(values:number[],value:number)=>values[(values.indexOf(value)+1)%values.length];
   const [lo,hi]=bounds(prefs.lockedIndex,prefs.count);
   return <Page headerText="Practice settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
+    {'requestMIDIAccess' in navigator&&<ListItem material={glass()} title="Learn input" subtitle={prefs.midiInput?'MIDI keyboard':'Microphone'} onClick={()=>update({midiInput:!prefs.midiInput})}/>}
     <ListItem material={glass()} title="Audio player" subtitle={prefs.media?'Media · select to try Web Audio':'Web Audio · select to try Media'} onClick={()=>update({media:!prefs.media})}/>
     <ListItem material={glass()} title="Practice hand" subtitle={prefs.hand==='both'?'Both hands':prefs.hand==='left'?'Left hand only':'Right hand only'} onClick={()=>update({hand:prefs.hand==='both'?'left':prefs.hand==='left'?'right':'both'})}/>
     {session.notes.length>0&&session.mode!=='Learn'&&<>
