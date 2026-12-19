@@ -1,4 +1,4 @@
-import {bookmark,historyMap,identity,label,enqueue,orderKey,read,summary,sync} from './collection';
+import {uniqueUploads,bookmark,historyMap,identity,label,enqueue,orderKey,read,summary,sync} from './collection';
 
 import {connectKeys,groups,match} from './keyboard';
 import {useLocation} from 'react-router-dom';
@@ -31,7 +31,7 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   const songs=personalOnly?[
 
     ...includedSongs.filter(song=>!song.title.startsWith('PianoLens test scale')),
-    ...personal,
+    ...uniqueUploads(personal,includedSongs),
     ...includedSongs.filter(song=>song.title.startsWith('PianoLens test scale')),
   ]:starter;
   useEffect(()=>{const update=()=>setOrder(read(orderKey,[]));window.addEventListener('piano-sync',update);return ()=>window.removeEventListener('piano-sync',update);},[]);
@@ -67,7 +67,7 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   useEffect(()=>{
     const id=query.get('open');
     if(!id||opened.current)return;
-    const song=[...songs,...starter].find(s=>identity(s)===id);
+    const song=[...songs,...starter,...personal].find(s=>identity(s)===id);
     if(song){opened.current=true;void select(song);}
   });
   async function select(song:Song){

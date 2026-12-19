@@ -68,3 +68,10 @@ export function sync():Promise<void>{
   })();
   return running;
 }
+
+export function uniqueUploads(uploads:Song[],included:Song[]){
+  const normal=(title:string)=>title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  return uploads.filter(song=>!included.some(builtIn=>
+    normal(song.title)===normal(builtIn.title)&&song.noteCount===builtIn.noteCount&&
+    Math.abs((song.duration??0)-(builtIn.duration??0))<.01));
+}

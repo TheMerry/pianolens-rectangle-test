@@ -1,7 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import {useEffect,useState} from 'react';
 import {loadMidi,midiTitle} from '../../library-service/midi.js';
-import {access,amend,historyMap,identity,label,summary,sync,syncStatus,read,orderKey} from '../src/collection';
+import {uniqueUploads,access,amend,historyMap,identity,label,summary,sync,syncStatus,read,orderKey} from '../src/collection';
 import {cloud as api,owner,getReader,libraryFetch,type Song} from '../src/library';
 import included from '../src/songs.json';
 import './studio.css';
@@ -45,7 +45,7 @@ export function Studio(){
     }catch(e){message(e instanceof Error?e.message:'Try another MIDI file.');}finally{busy(false);}
   }
   const info=(s:Song)=>historyMap[identity(s)];
-  const rows:Song[]=[...cloud,...included].filter(s=>label(s).toLowerCase().includes(query.trim().toLowerCase())&&(sort!=='Favourites'||info(s)?.favourite));
+  const rows:Song[]=[...uniqueUploads(cloud,included),...included].filter(s=>label(s).toLowerCase().includes(query.trim().toLowerCase())&&(sort!=='Favourites'||info(s)?.favourite));
   const ids=read<string[]>(orderKey,[]);
   const rank=(song:Song)=>{const i=ids.indexOf(identity(song));return i===-1?ids.length:i;};
   rows.sort((a,b)=>sort==='My order'?rank(a)-rank(b):sort==='Title'?label(a).localeCompare(label(b)):sort==='Shortest'?(a.duration||0)-(b.duration||0):(info(b)?.played||0)-(info(a)?.played||0));
