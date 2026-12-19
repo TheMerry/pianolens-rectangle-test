@@ -1,3 +1,8 @@
+/setup /index.html 200
+/link /index.html 200
+/recent /index.html 200
+/choices /index.html 200
+/import /index.html 200
 /play /index.html 200
 /settings /index.html 200
 /songs /index.html 200

@@ -1,4 +1,4 @@
-export type Reader = {id: string; readKey: string};
+export type Reader = {linked?:boolean;id: string; readKey: string};
 export type Song = {id?: string; title: string; midi?: string; noteCount?: number; duration?: number};
 const readerKey = 'pianolens.library.reader.v1';
 const valid = (r: Reader | null): r is Reader => !!r && /^[a-f0-9]{32}$/.test(r.id) && /^[a-f0-9]{64}$/.test(r.readKey);
@@ -46,16 +46,16 @@ export async function cache<T>(mode: 'get' | 'put', key: string, value?: T): Pro
   });
 }
 let apiOrigin: string | undefined;
-async function request(path:string,reader:Reader,signal:AbortSignal) {
+async function request(path:string,reader:Reader,signal:AbortSignal,data?:unknown) {
   if(!apiOrigin){
     const response=await fetch('./library-config.json',{cache:'no-store',signal});
     if(!response.ok) throw new Error('Library configuration unavailable');
     const config=await response.json();
     const url=new URL(config.apiUrl);
-    if(url.protocol!=='https:' || url.pathname!=='/' || url.search || url.hash || url.username || url.password) throw new Error('Invalid library configuration');
+    if((url.protocol!=='https:'&&!(location.hostname==='127.0.0.1'&&url.hostname==='127.0.0.1'&&url.protocol==='http:')) || url.pathname!=='/' || url.search || url.hash || url.username || url.password) throw new Error('Invalid library configuration');
     apiOrigin=url.origin;
   }
-  const response=await fetch(apiOrigin+path,{headers:{Authorization:'Bearer '+reader.readKey},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
+  const response=await fetch(apiOrigin+path,{method:data===undefined?'GET':'POST',body:data===undefined?undefined:JSON.stringify(data),headers:{...(reader.readKey?{Authorization:'Bearer '+reader.readKey}:{}),...(data===undefined?{}:{'Content-Type':'application/json'})},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
   const body=await response.json().catch(()=>({error:'Library service unavailable'}));
   if(!response.ok)throw new LibraryError(response.status,body.error||'Library request failed');
   return body;
@@ -81,3 +81,19 @@ export async function libraryFetch<T>(kind:'list'|'song', reader:Reader, signal:
     throw error;
   } finally {clearTimeout(deadline);signal.removeEventListener('abort',abort);}
 }
+export function owner(){
+  try{
+    const o=JSON.parse(localStorage.getItem('pianolens.library.owner.v1')||'null');
+    if(o&&valid(o)&&/^[a-f0-9]{64}$/.test((o as Reader&{writeKey:string}).writeKey)&&o.id===getReader()?.id)return o as Reader&{writeKey:string};
+  }catch{}
+}
+export function attach(id:string,readKey:string){
+  const r={id,readKey,linked:true};
+  if(!valid(r))throw Error('Please reconnect');
+  localStorage.setItem(readerKey,JSON.stringify(r));memoryReader=r;
+}
+export async function cloud(path:string,token?:string,data?:unknown,signal=AbortSignal.timeout(75000)){
+  return request(path,{id:'',readKey:token||''},signal,data);
+}
+
+importReader();

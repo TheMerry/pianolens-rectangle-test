@@ -4,7 +4,7 @@ const browser=await chromium.connectOverCDP('http://127.0.0.1:9337');
 const context=await browser.newContext({viewport:{width:600,height:600},reducedMotion:'reduce'});
 try{
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('http://127.0.0.1:4173');await page.getByText('My songs',{exact:true}).click();await page.getByText('Für Elise',{exact:true}).click();
+  await page.goto(process.env.PIANOLENS_TEST_URL||'http://127.0.0.1:4173');await page.getByText('My songs',{exact:true}).click();await page.getByText('Für Elise',{exact:true}).click();await page.getByText('Play Along',{exact:true}).click();
   const state=()=>page.locator('canvas[data-playback]').getAttribute('data-playback').then(JSON.parse);
   const both=(await state()).noteCount;
   await page.getByRole('button',{name:'Play',exact:true}).click();await page.waitForTimeout(100);

@@ -1,3 +1,7 @@
+import {bookmark,historyMap,identity,label,enqueue,orderKey,read,summary,sync} from './collection';
+
+import {connectKeys,groups,match} from './keyboard';
+import {useLocation} from 'react-router-dom';
 import {MediaPiano} from './mediaPiano';
 import {PianoAudio} from './pianoAudio';
 import {useContext,useEffect,useMemo,useRef,useState} from 'react';
@@ -8,25 +12,29 @@ import {ListItem} from '@wearables-ui-toolkit/mrbd/ListItem';
 import {Button} from '@wearables-ui-toolkit/mrbd/Button';
 import {ButtonRail} from '@wearables-ui-toolkit/mrbd/ButtonRail';
 import {loadMidi} from '../../library-service/midi.js';
-import {getReader,libraryFetch,type Song} from './library';
+import {LibraryError,getReader,libraryFetch,type Song} from './library';
 import {drawPiano,type Note,type Preferences} from './renderer';
 import {planRanges,rangeAt,clampIndex,noteName,bounds} from './range.mjs';
 import {session,Context} from './state';
 import includedSongs from './songs.json';
 import {handNotes,prepareHands,startPractice,advancePractice,formatTime} from './practice.mjs';
 export function SongLibrary({personalOnly}:{personalOnly:boolean}){
-  const nav=useNavigate();
+  const nav=useNavigate(),route=useLocation(),{setPrefs}=useContext(Context);
+  const query=new URLSearchParams(route.search),opened=useRef(false);
+  const [problem,report]=useState('');
+  const [onlyFav,filter]=useState(false);
   const [starter,setStarter]=useState<Song[]>([]),[personal,setPersonal]=useState<Song[]>([]);
   const [status,setStatus]=useState('Loading songs…'),[busy,setBusy]=useState(false);
+  const selection=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{selection.current?.abort();opened.current=false;},[]);
   const requestRef=useRef<AbortController|null>(null);
-  const normalTitle=(title:string)=>title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-  const includedTitles=new Set(includedSongs.map(song=>normalTitle(song.title)));
   const songs=personalOnly?[
+
     ...includedSongs.filter(song=>!song.title.startsWith('PianoLens test scale')),
-    ...personal.filter(song=>!includedTitles.has(normalTitle(song.title))),
+    ...personal,
     ...includedSongs.filter(song=>song.title.startsWith('PianoLens test scale')),
   ]:starter;
-  const orderKey='pianolens.song-order.v1';
+  useEffect(()=>{const update=()=>setOrder(read(orderKey,[]));window.addEventListener('piano-sync',update);return ()=>window.removeEventListener('piano-sync',update);},[]);
   const [sorting,setSorting]=useState(false);
   const [order,setOrder]=useState<string[]>(()=>{
     try{const saved=JSON.parse(localStorage.getItem(orderKey)||'[]');return Array.isArray(saved)?saved:[];}catch{return [];}
@@ -36,24 +44,35 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   function moveFirst(song:Song){
     if(!song.id)return;
     const next=[song.id,...order.filter(id=>id!==song.id)];
-    setOrder(next);
+    setOrder(next);enqueue('order',next);
     try{localStorage.setItem(orderKey,JSON.stringify(next));}catch{/* Keep session order. */}
   }
   async function refresh(){
-    requestRef.current?.abort();const c=new AbortController();requestRef.current=c;
-    const reader=getReader();if(!reader){setStatus('Included songs are ready');return;}
+    if(requestRef.current&&!requestRef.current.signal.aborted)return;
+    const c=new AbortController();requestRef.current=c;
+    void sync();const reader=getReader();if(!reader){requestRef.current=null;setStatus('Included songs are ready');return;}
     setStatus('Connecting · allow up to 75 seconds');
     try {const result=await libraryFetch<Song[]>('list',reader,c.signal);
       if(!c.signal.aborted){setPersonal(result.value);setStatus(result.offline?'Offline · select to retry':result.value.length?'Your MIDI library':'Library empty · upload MIDI');}
-    }catch(error){if(!c.signal.aborted)setStatus(error instanceof Error?error.message:'Library unavailable');}
+     }catch(error){if(!c.signal.aborted){
+       if(error instanceof LibraryError&&[401,403].includes(error.status))setPersonal([]);
+       setStatus(error instanceof Error?error.message:'Library unavailable');
+     }}finally{if(requestRef.current===c)requestRef.current=null;}
   }
   useEffect(()=>{
     const c=new AbortController();
     fetch('./catalog.json',{signal:c.signal}).then(r=>{if(!r.ok)throw Error('Starter songs unavailable');return r.json();}).then(setStarter).catch(e=>{if(!c.signal.aborted)setStatus(String(e.message));});
-    if(personalOnly)void refresh();return ()=>{c.abort();requestRef.current?.abort();};
+    if(personalOnly)void refresh();const update=()=>{if(personalOnly&&!document.hidden)void refresh();};const t=setInterval(update,30000);window.addEventListener("online",update);return ()=>{clearInterval(t);window.removeEventListener("online",update);c.abort();requestRef.current?.abort();};
   },[]);
+  useEffect(()=>{
+    const id=query.get('open');
+    if(!id||opened.current)return;
+    const song=[...songs,...starter].find(s=>identity(s)===id);
+    if(song){opened.current=true;void select(song);}
+  });
   async function select(song:Song){
-    if(busy)return;setBusy(true);requestRef.current?.abort();const c=new AbortController();requestRef.current=c;
+    if(busy)return;setBusy(true);report('');const c=new AbortController();
+    selection.current?.abort();selection.current=c;
     try {
       let selected=song;
       if(!song.midi){setStatus('Loading '+song.title+'…');const reader=getReader();if(!reader)throw Error('Open your library link again');
@@ -63,23 +82,42 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
       if(notes.length>25000)throw Error('Song exceeds 25,000 notes');
       const end=notes.reduce((m:number,n:Note)=>Math.max(m,n.startTime+n.duration),0);
       if(!Number.isFinite(end)||end>86400)throw Error('Song exceeds 24 hours');
-      Object.assign(session,{notes,title:selected.title,end,time:0,playing:false,countdown:0,loop:{enabled:false,start:0,end:Math.min(10,end)}});nav('/play');
-    }catch(error){if(!c.signal.aborted)setStatus(error instanceof Error?error.message:'Unable to open song');}
+      const id=identity(song),saved=historyMap[id],first=query.has('first');
+      if(first)setPrefs(p=>({...p,speed:.5,hand:'both',repeat:false}));
+      Object.assign(session,{id,mode:saved?.mode||'Play Along',ramp:false,notes,title:label(song),end,time:first?0:Math.min(end,saved?.position||0),playing:false,countdown:0,loop:{enabled:false,start:0,end:Math.min(10,end)}});nav('/choices',{replace:!!query.get('open')});
+    }catch(error){if(!c.signal.aborted)report(error instanceof Error?error.message:'Unable to open song');}
     finally{if(!c.signal.aborted)setBusy(false);}
   }
   return <Page headerText={personalOnly?'My songs ('+songs.length+')':'Starter songs'} enableSystemBarInset={false}>
       <VerticalList insetForHeader ariaLabel="MIDI songs">
         {personalOnly&&sorting&&<ListItem title="Done" subtitle="Return to playback" onClick={()=>setSorting(false)}/>}
-        {songs.map((song,i)=><ListItem key={song.id||'starter'+i} title={song.title} subtitle={sorting?'Move to top':personalOnly?(song.midi?'Included song':'My MIDI'):'Starter song'} disabled={busy} onClick={()=>sorting?moveFirst(song):void select(song)}/>)}
+        {problem&&<ListItem title="Could not open song" subtitle={problem} onClick={()=>report('')}/>}
+        {songs.filter(s=>!onlyFav||historyMap[identity(s)]?.favourite).map((song,i)=><ListItem key={song.id||'starter'+i} title={label(song)} subtitle={sorting?'Move to top':summary(song)} disabled={busy} onClick={()=>sorting?moveFirst(song):void select(song)}/>)}
+        {personalOnly&&!sorting&&<ListItem title="Starter songs" subtitle="Scales and simple chords" onClick={()=>nav('/starter')}/>}
+        {personalOnly&&!sorting&&<ListItem title={onlyFav?'Show all songs':'Favourites'} subtitle={onlyFav?(songs.some(s=>historyMap[identity(s)]?.favourite)?'Select to clear filter':'No favourites yet'):'Mark favourites after choosing a song'} onClick={()=>filter(!onlyFav)}/>}
         {personalOnly&&!sorting&&<ListItem title="Reorder songs" subtitle="Choose songs to move to the top" onClick={()=>setSorting(true)}/>}
-        {personalOnly&&!sorting&&!getReader()&&<ListItem title="Private library not linked" subtitle="Open the glasses link from Upload MIDI" onClick={()=>nav('/')}/>}
+        {personalOnly&&!sorting&&!getReader()&&<ListItem title="Link my glasses" subtitle="Show a private code" onClick={()=>nav('/link')}/>}
         {personalOnly&&!sorting&&getReader()&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
       </VerticalList>
   </Page>;
 }
 
+function Transport({playing,disabled,onPlay,onRestart,onSettings}:{playing:boolean;disabled:boolean;onPlay:()=>void;onRestart:()=>void;onSettings:()=>void}){
+  return <ButtonRail>
+    <Button title={playing?'Pause':'Play'} alwaysShowText disabled={disabled} onClick={onPlay}/>
+    <Button title="Restart" onClick={onRestart}/>
+    <Button title="Settings" onClick={onSettings}/>
+  </ButtonRail>;
+}
 export function Player(){
-  const {prefs}=useContext(Context),nav=useNavigate();const canvas=useRef<HTMLCanvasElement>(null);
+  const {prefs:settings,setPrefs}=useContext(Context),nav=useNavigate();
+  const learn=session.mode==='Learn';
+  const prefs=useMemo(()=>session.mode==='Listen'?{...settings,hand:'both' as const}:settings,[settings]);
+  const [hint,say]=useState('');
+  const detach=useRef(()=>{});
+  const generation=useRef(0);
+  const started=useRef(false);
+  const canvas=useRef<HTMLCanvasElement>(null);
   const [playing,setPlaying]=useState(false),[revision,setRevision]=useState(0);
   const [audio]=useState(()=>new PianoAudio());
   const [media]=useState(()=>new MediaPiano());
@@ -93,6 +131,33 @@ export function Player(){
   });
   const notes=useMemo(()=>handNotes(session.notes,prefs.hand),[session.notes,prefs.hand]);
   const plan=useMemo(()=>planRanges(notes,prefs.count),[notes,prefs.count]);
+  const targets=useMemo(()=>learn?groups(notes):[],[notes,learn]);
+  const disconnect=()=>{generation.current++;detach.current();detach.current=()=>{};};
+  async function listen(){
+    disconnect();
+    const ticket=generation.current;
+    const held=new Set<number>();
+    let index=targets.findIndex(g=>g.at>=session.time-.001);
+    if(index<0)index=0;
+    const target=()=>{session.time=targets[index].at;say(match(targets[index].keys,held));setRevision(n=>n+1);};
+    try{
+      const input=await navigator.requestMIDIAccess();
+      if(ticket!==generation.current)return;
+      detach.current=connectKeys(input,(pitch,down)=>{
+        if(!session.playing||document.hidden||index>=targets.length)return;
+        if(!down){held.delete(pitch);say(match(targets[index].keys,held)||'Play again');return;}
+        held.add(pitch);
+        const feedback=match(targets[index].keys,held);
+        if(feedback){say(feedback);return;}
+        held.clear();
+        if(++index<targets.length)target();
+        else{
+          session.time=session.end;session.playing=false;setPlaying(false);
+          say('Lesson complete');bookmark();disconnect();
+        }
+      },connected=>{held.clear();if(connected)target();else say('Connect a keyboard');});
+    }catch{if(ticket===generation.current){say('Allow keyboard access');session.playing=false;setPlaying(false);}}
+  }
   const reduced=useMemo(()=>matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
   useEffect(()=>{
     if(!canvas.current || !session.notes.length)return;
@@ -101,7 +166,11 @@ export function Player(){
     const resize=new ResizeObserver(([entry])=>{surface.width=Math.max(1,Math.round(entry.contentRect.width));surface.height=Math.max(1,Math.round(entry.contentRect.height));draw();});resize.observe(surface);
     const tick=(now:number)=>{
       if(disposed||document.hidden)return;
-      advancePractice(session,(now-last)/1000,prefs);if(!session.playing)setPlaying(false);
+      const before=session.time;
+      advancePractice(session,(now-last)/1000,prefs);
+      if(session.time<before&&session.loop.enabled&&session.ramp&&prefs.speed<1.5)
+        setPrefs(p=>({...p,speed:Math.min(1.5,p.speed+.05)}));
+      if(!session.playing){bookmark();setPlaying(false);}
       if(!session.playing){audio.stop();media.stop();}
       else if(useMedia.current)playMedia();
       else if(session.countdown>0)audio.stop();
@@ -109,23 +178,29 @@ export function Player(){
       last=now;if(now-paint>=1000/30-.5){draw();paint=now;}
       if(session.playing)frame=requestAnimationFrame(tick);
     };
-    const hidden=()=>{if(document.hidden){media.stop();audio.stop();session.playing=false;setPlaying(false);cancelAnimationFrame(frame);}else draw();};
-    document.addEventListener('visibilitychange',hidden);draw();if(session.playing)frame=requestAnimationFrame(tick);
+    const hidden=()=>{if(document.hidden){disconnect();if(started.current)bookmark();media.stop();audio.stop();session.playing=false;setPlaying(false);cancelAnimationFrame(frame);}else draw();};
+    document.addEventListener('visibilitychange',hidden);draw();if(session.playing&&!learn)frame=requestAnimationFrame(tick);
     return ()=>{disposed=true;audio.stop();cancelAnimationFrame(frame);resize.disconnect();document.removeEventListener('visibilitychange',hidden);};
   },[prefs,plan,playing,revision,reduced]);
+  useEffect(()=>{
+    const timer=setInterval(()=>{if(session.playing)bookmark();},15000);
+    const save=()=>{if(started.current)bookmark();};
+    window.addEventListener('pagehide',save);
+    return ()=>{clearInterval(timer);window.removeEventListener('pagehide',save);save();disconnect();};
+  },[]);
   useEffect(()=>()=>{media.stop();audio.close();session.playing=false;},[audio]);
   if(!session.notes.length)return <Navigate to="/" replace/>;
-  const toggle=()=>{if(session.playing){media.stop();session.playing=false;session.countdown=0;}else {
+  const toggle=()=>{if(session.playing){disconnect();say("");bookmark();media.stop();session.playing=false;session.countdown=0;}else {
+    started.current=true;
+    if(session.time>=session.end)session.time=0;
+    if(learn){session.playing=true;setPlaying(true);void listen();return;}
     startPractice(session);setFailed(false);useMedia.current=prefs.media;
     if(useMedia.current)playMedia();else enableSound();
   }setPlaying(session.playing);};
-  return <Page headerText={failed?'Sound unavailable':'Play piano'} enableSystemBarInset={false}>
+  const heading=hint||(failed?'Sound unavailable':session.mode);
+  return <Page headerText={heading} enableSystemBarInset={false}>
     <div className="player-shell"><div className="piano-region"><canvas ref={canvas} aria-label={`${session.title}: falling notes and keyboard. Playback shows scheduled notes, not your actual key presses.`}/></div>
-      <div className="action-dock"><ButtonRail>
-        <Button title={playing?'Pause':'Play'} alwaysShowText disabled={!notes.length} onClick={toggle}/>
-        <Button title="Restart" onClick={()=>{session.time=session.loop.enabled?session.loop.start:0;session.countdown=session.playing?3:0;setRevision(r=>r+1);}}/>
-        <Button title="Settings" onClick={()=>{media.stop();session.playing=false;setPlaying(false);nav('/settings');}}/>
-      </ButtonRail></div>
+      <div className="action-dock"><Transport playing={playing} disabled={!notes.length} onPlay={toggle} onRestart={()=>{session.time=session.loop.enabled?session.loop.start:0;session.countdown=session.playing&&!learn?3:0;if(learn&&session.playing)void listen();setRevision(r=>r+1);}} onSettings={()=>{disconnect();if(started.current)bookmark();media.stop();session.playing=false;setPlaying(false);nav('/settings');}}/></div>
     </div>
   </Page>;
 }
@@ -141,15 +216,18 @@ export function Settings(){
   return <Page headerText="Practice settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
     <ListItem title="Audio player" subtitle={prefs.media?'Media · select to try Web Audio':'Web Audio · select to try Media'} onClick={()=>update({media:!prefs.media})}/>
     <ListItem title="Practice hand" subtitle={prefs.hand==='both'?'Both hands':prefs.hand==='left'?'Left hand only':'Right hand only'} onClick={()=>update({hand:prefs.hand==='both'?'left':prefs.hand==='left'?'right':'both'})}/>
+    {session.notes.length>0&&session.mode!=='Learn'&&<>
     <ListItem title="Passage loop" subtitle={`${formatTime(session.loop.start)}–${formatTime(session.loop.end)}`} showSwitch checked={session.loop.enabled} onCheckedChange={enabled=>changePractice(()=>{session.loop.enabled=enabled;})}/>
+    {session.mode==='Practise'&&<ListItem title="Build speed" subtitle="Add 5% after each loop, up to 150%" showSwitch checked={session.ramp} onCheckedChange={v=>changePractice(()=>{session.ramp=v;})}/>}
     <ListItem title="Set loop start" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.start=Math.max(0,Math.min(session.time,session.end-1));session.loop.end=Math.min(session.end,Math.max(session.loop.end,session.loop.start+1));})}/>
     <ListItem title="Set loop end" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.end=Math.min(session.end,Math.max(session.loop.start+1,session.time));})}/>
     <ListItem title="Forward 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.min(session.end,session.time+5);})}/>
     <ListItem title="Back 5 seconds" subtitle={`Position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.time=Math.max(0,session.time-5);})}/>
+    </>}
     <ListItem title="Follow notes" subtitle={prefs.follow?'Range shifts ahead of distant notes':`Locked: ${noteName(lo)}–${noteName(hi)}`} showSwitch checked={prefs.follow} onCheckedChange={follow=>update({follow,lockedIndex:follow?prefs.lockedIndex:rangeAt(plan,session.time,true).target})}/>
     <ListItem title="Lower keys" subtitle="Move the locked range down an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)-7,prefs.count)})}/>
     <ListItem title="Higher keys" subtitle="Move the locked range up an octave" onClick={()=>update({follow:false,lockedIndex:clampIndex((prefs.follow?rangeAt(plan,session.time,true).target:prefs.lockedIndex)+7,prefs.count)})}/>
-    <ListItem title="Visible keys" subtitle={`${prefs.count} white keys · select to change`} onClick={()=>{const count=cycle([15,22,29],prefs.count);update({count,lockedIndex:clampIndex(prefs.lockedIndex,count)});}}/>
+    <ListItem title="Visible keys" subtitle={`${prefs.count} white keys · select to change`} onClick={()=>{const count=cycle([15,20,22,29],prefs.count);update({count,lockedIndex:clampIndex(prefs.lockedIndex,count)});}}/>
     <ListItem title="Note lookahead" subtitle={`${prefs.lookahead} seconds`} onClick={()=>update({lookahead:cycle([3,4,6],prefs.lookahead)})}/>
     <ListItem title="Playback speed" subtitle={`${Math.round(prefs.speed*100)}%`} onClick={()=>update({speed:cycle([.25,.5,.75,1,1.25,1.5],prefs.speed)})}/>
     <ListItem title="Repeat song" showSwitch checked={prefs.repeat} onCheckedChange={repeat=>update({repeat})}/>

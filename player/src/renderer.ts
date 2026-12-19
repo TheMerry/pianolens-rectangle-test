@@ -7,7 +7,7 @@ export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:
   const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return;
   const w=canvas.width,h=canvas.height;
   const index=prefs.follow?view.index:prefs.lockedIndex;
-  const keyW=w/prefs.count, strike=h*.73, keyH=h-strike, top=h*.2;
+  const keyW=w/prefs.count, strike=h*.84, keyH=h-strike, top=h*.2;
   const lo=Math.floor(index), high=Math.min(WHITES.length-1,Math.ceil(index)+prefs.count);
   const whitePosition=(pitch:number)=>{
     const wi=WHITES.findIndex(p=>p>=pitch);
@@ -49,6 +49,16 @@ export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:
     if(width>w*.04 && barH>h*.04){ctx.fillStyle='#08141d';ctx.font=`${Math.min(keyW*.38,h*.025)}px system-ui`;ctx.textAlign='center';ctx.fillText(noteName(n.pitch).replace(/[0-9]/g,''),x+width/2,bottom-h*.012);}
   }
   ctx.restore();
+  if(!loop.enabled&&time<end){
+    let lo=0,hi=notes.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(notes[mid].startTime<time)lo=mid+1;else hi=mid;}
+    const next=notes[lo];
+    if(next){
+      const chord=new Set<string>();
+      for(let j=lo;j<notes.length&&notes[j].startTime-next.startTime<.035;j++)chord.add(noteName(notes[j].pitch));
+      ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText([...chord].join(' + '),w*.51,h*.125,w*.29);
+    }
+  }
   for(const black of [false,true])for(let p=Math.max(21,WHITES[lo]-1);p<=Math.min(108,WHITES[high]+1);p++){
     if(isBlack(p)!==black)continue;
     const {x,width}=rect(p),height=black?keyH*.61:keyH;
@@ -71,6 +81,6 @@ export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:
   if(loop.enabled){ctx.textAlign='center';ctx.font=`${h*.026}px system-ui`;ctx.fillStyle='#ffe2a1';ctx.fillText(`Loop ${timestamp(loop.start)}–${timestamp(loop.end)}`,w/2,h*.125);}
   if(playing&&countdown>0){ctx.fillStyle='#000';ctx.fillRect(w*.35,top+h*.09,w*.3,h*.25);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`${h*.16}px system-ui`;ctx.fillText(String(Math.ceil(countdown)),w/2,top+h*.29);}
   if(!notes.length){ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font=`${h*.035}px system-ui`;ctx.fillText(`No ${prefs.hand}-hand notes`,w/2,top+h*.25);}
-  if(!playing){ctx.textAlign='center';ctx.font=`${h*.035}px system-ui`;ctx.fillStyle='#fff';ctx.fillText(time>=end?'Finished':time<0?'Ready':'Paused',w/2,top+h*.16);}
+  if(!playing){ctx.textAlign='center';ctx.font=`${h*.035}px system-ui`;ctx.fillStyle='#fff';ctx.fillText(time>=end?'Complete · '+timestamp(end):time===0?'Ready':'Paused',w/2,top+h*.16);}
   canvas.dataset.playback=JSON.stringify({time,playing,countdown:Math.ceil(countdown),hand:prefs.hand,noteCount:notes.length,loop,low:WHITES[Math.round(index)],whiteKeys:prefs.count,follow:prefs.follow,cue,offLeft,offRight});
 }
