@@ -1,6 +1,6 @@
 import {WHITES,isBlack,noteName,rangeAt} from './range.mjs';
 export type Note={pitch:number;velocity?:number;startTime:number;duration:number;hand:string};
-export type Preferences={count:number;lookahead:number;follow:boolean;lockedIndex:number;speed:number;repeat:boolean;hand:'both'|'left'|'right'};
+export type Preferences={count:number;lookahead:number;follow:boolean;lockedIndex:number;speed:number;repeat:boolean;media:boolean;hand:'both'|'left'|'right'};
 export type Plan=ReturnType<typeof rangeAt>;
 const LEFT='#c3a9ff', RIGHT='#6ee0ff';
 export function drawPiano(canvas:HTMLCanvasElement,notes:Note[],time:number,end:number,title:string,view:Plan,prefs:Preferences,playing:boolean,countdown=0,loop={enabled:false,start:0,end:0}){

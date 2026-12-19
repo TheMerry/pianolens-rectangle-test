@@ -1,3 +1,4 @@
+import {MediaPiano} from './mediaPiano';
 import {PianoAudio} from './pianoAudio';
 import {useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {Navigate,useNavigate} from 'react-router-dom';
@@ -41,9 +42,9 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   async function refresh(){
     requestRef.current?.abort();const c=new AbortController();requestRef.current=c;
     const reader=getReader();if(!reader){setStatus('Included songs are ready');return;}
-    setStatus('Loading library…');
+    setStatus('Connecting · allow up to 75 seconds');
     try {const result=await libraryFetch<Song[]>('list',reader,c.signal);
-      if(!c.signal.aborted){setPersonal(result.value);setStatus(result.offline?'Saved library · offline':result.value.length?'Your MIDI library':'Library empty · upload MIDI');}
+      if(!c.signal.aborted){setPersonal(result.value);setStatus(result.offline?'Offline · select to retry':result.value.length?'Your MIDI library':'Library empty · upload MIDI');}
     }catch(error){if(!c.signal.aborted)setStatus(error instanceof Error?error.message:'Library unavailable');}
   }
   useEffect(()=>{
@@ -71,6 +72,7 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
         {personalOnly&&sorting&&<ListItem title="Done" subtitle="Return to playback" onClick={()=>setSorting(false)}/>}
         {songs.map((song,i)=><ListItem key={song.id||'starter'+i} title={song.title} subtitle={sorting?'Move to top':personalOnly?(song.midi?'Included song':'My MIDI'):'Starter song'} disabled={busy} onClick={()=>sorting?moveFirst(song):void select(song)}/>)}
         {personalOnly&&!sorting&&<ListItem title="Reorder songs" subtitle="Choose songs to move to the top" onClick={()=>setSorting(true)}/>}
+        {personalOnly&&!sorting&&!getReader()&&<ListItem title="Private library not linked" subtitle="Open the glasses link from Upload MIDI" onClick={()=>nav('/')}/>}
         {personalOnly&&!sorting&&getReader()&&<ListItem title="Refresh library" subtitle={status} disabled={busy} onClick={()=>void refresh()}/>}
       </VerticalList>
   </Page>;
@@ -80,6 +82,11 @@ export function Player(){
   const {prefs}=useContext(Context),nav=useNavigate();const canvas=useRef<HTMLCanvasElement>(null);
   const [playing,setPlaying]=useState(false),[revision,setRevision]=useState(0);
   const [audio]=useState(()=>new PianoAudio());
+  const [media]=useState(()=>new MediaPiano());
+  const useMedia=useRef(false);
+  const playMedia=()=>media.sync(notes,session.time,session.loop.enabled?session.loop.end:session.end,prefs.speed,session.countdown,()=>{
+    media.stop();useMedia.current=false;enableSound();
+  });
   const [failed,setFailed]=useState(false);
   const enableSound=()=>void audio.enable().then(()=>setFailed(false)).catch(()=>{
     audio.stop();setFailed(true);
@@ -95,24 +102,29 @@ export function Player(){
     const tick=(now:number)=>{
       if(disposed||document.hidden)return;
       advancePractice(session,(now-last)/1000,prefs);if(!session.playing)setPlaying(false);
-      if(!session.playing||session.countdown>0)audio.stop();
+      if(!session.playing){audio.stop();media.stop();}
+      else if(useMedia.current)playMedia();
+      else if(session.countdown>0)audio.stop();
       else audio.sync(notes,session.time,prefs.speed,session.loop.enabled?session.loop.end:session.end);
       last=now;if(now-paint>=1000/30-.5){draw();paint=now;}
       if(session.playing)frame=requestAnimationFrame(tick);
     };
-    const hidden=()=>{if(document.hidden){audio.stop();session.playing=false;setPlaying(false);cancelAnimationFrame(frame);}else draw();};
+    const hidden=()=>{if(document.hidden){media.stop();audio.stop();session.playing=false;setPlaying(false);cancelAnimationFrame(frame);}else draw();};
     document.addEventListener('visibilitychange',hidden);draw();if(session.playing)frame=requestAnimationFrame(tick);
     return ()=>{disposed=true;audio.stop();cancelAnimationFrame(frame);resize.disconnect();document.removeEventListener('visibilitychange',hidden);};
   },[prefs,plan,playing,revision,reduced]);
-  useEffect(()=>()=>{audio.close();session.playing=false;},[audio]);
+  useEffect(()=>()=>{media.stop();audio.close();session.playing=false;},[audio]);
   if(!session.notes.length)return <Navigate to="/" replace/>;
-  const toggle=()=>{if(session.playing){session.playing=false;session.countdown=0;}else {enableSound();startPractice(session);}setPlaying(session.playing);};
+  const toggle=()=>{if(session.playing){media.stop();session.playing=false;session.countdown=0;}else {
+    startPractice(session);setFailed(false);useMedia.current=prefs.media;
+    if(useMedia.current)playMedia();else enableSound();
+  }setPlaying(session.playing);};
   return <Page headerText={failed?'Sound unavailable':'Play piano'} enableSystemBarInset={false}>
     <div className="player-shell"><div className="piano-region"><canvas ref={canvas} aria-label={`${session.title}: falling notes and keyboard. Playback shows scheduled notes, not your actual key presses.`}/></div>
       <div className="action-dock"><ButtonRail>
         <Button title={playing?'Pause':'Play'} alwaysShowText disabled={!notes.length} onClick={toggle}/>
         <Button title="Restart" onClick={()=>{session.time=session.loop.enabled?session.loop.start:0;session.countdown=session.playing?3:0;setRevision(r=>r+1);}}/>
-        <Button title="Settings" onClick={()=>{session.playing=false;setPlaying(false);nav('/settings');}}/>
+        <Button title="Settings" onClick={()=>{media.stop();session.playing=false;setPlaying(false);nav('/settings');}}/>
       </ButtonRail></div>
     </div>
   </Page>;
@@ -127,6 +139,7 @@ export function Settings(){
   const cycle=(values:number[],value:number)=>values[(values.indexOf(value)+1)%values.length];
   const [lo,hi]=bounds(prefs.lockedIndex,prefs.count);
   return <Page headerText="Practice settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
+    <ListItem title="Audio player" subtitle={prefs.media?'Media · select to try Web Audio':'Web Audio · select to try Media'} onClick={()=>update({media:!prefs.media})}/>
     <ListItem title="Practice hand" subtitle={prefs.hand==='both'?'Both hands':prefs.hand==='left'?'Left hand only':'Right hand only'} onClick={()=>update({hand:prefs.hand==='both'?'left':prefs.hand==='left'?'right':'both'})}/>
     <ListItem title="Passage loop" subtitle={`${formatTime(session.loop.start)}–${formatTime(session.loop.end)}`} showSwitch checked={session.loop.enabled} onCheckedChange={enabled=>changePractice(()=>{session.loop.enabled=enabled;})}/>
     <ListItem title="Set loop start" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.start=Math.max(0,Math.min(session.time,session.end-1));session.loop.end=Math.min(session.end,Math.max(session.loop.end,session.loop.start+1));})}/>
