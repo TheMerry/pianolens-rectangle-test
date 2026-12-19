@@ -650,6 +650,14 @@ var require_midi_file = __commonJS({
 
 // web/midi.ts
 var import_midi_file = __toESM(require_midi_file(), 1);
+export function midiTitle(bytes) {
+  const tracks = import_midi_file.parseMidi(bytes).tracks;
+  for (const track of tracks) for (const event of track) {
+    if (event.type !== 'trackName') continue;
+    const title = event.text.replace(/[\x00-\x1f]/g, ' ').trim();
+    if (title && !/^(?:track|piano|acoustic grand piano|left|right|conductor|tempo|untitled) *[0-9]*$/i.test(title)) return title.slice(0,120);
+  }
+}
 function loadMidi(bytes) {
   if (bytes.length > 5e6) throw Error("MIDI exceeds 5 MB");
   const midi = (0, import_midi_file.parseMidi)(bytes);

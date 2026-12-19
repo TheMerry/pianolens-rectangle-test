@@ -1,3 +1,4 @@
+import {linking} from './linking.mjs';
 import http from 'node:http';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -26,6 +27,7 @@ export async function createLibraryServer({file,store:providedStore,host='127.0.
   if(!file&&!providedStore)throw Error('Explicit database store required');
   if(createKey&&!/^[a-f0-9]{64}$/.test(createKey))throw Error('Invalid private setup key');
   const store=providedStore||new LibraryStore(file,limits),allowed=new Set(origins);let active=0,createAt=Date.now(),creates=0;
+  const links=linking(store,body);
   const server=http.createServer(async(req,res)=>{
     const reply=(code,value)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(value));};
     try{
@@ -40,10 +42,11 @@ export async function createLibraryServer({file,store:providedStore,host='127.0.
         if(Date.now()-createAt>3600000){createAt=Date.now();creates=0;}if(++creates>createLimit)throw new HttpError(429,'Please wait before creating another library');
         reply(201,await store.create());return;
       }
+      if(await links.handle(req,reply))return;
       const match=/^\/api\/libraries\/([a-f0-9]{32})\/songs(?:\/([a-f0-9]{32}))?$/.exec(req.url||'');
       if(!match)throw new HttpError(404,'Not found');
       const [,libraryId,songId]=match,token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'')?.[1];
-      await store.authorize(libraryId,token,req.method!=='GET');
+      if(req.method==='GET')await links.allowed(libraryId,token);else await store.authorize(libraryId,token,true);
       if(req.method==='GET'){reply(200,songId?await store.song(libraryId,songId):{songs:await store.list(libraryId)});return;}
       if(req.method!=='POST'||songId)throw new HttpError(405,'Method not allowed');
       if(active>=2)throw new HttpError(429,'Another upload is being checked; try again shortly');

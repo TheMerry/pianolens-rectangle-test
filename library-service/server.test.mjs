@@ -69,3 +69,23 @@ test('production-style setup key prevents strangers creating libraries',()=>fixt
   assert.equal((await f.request('/api/libraries',{method:'POST',body:{},headers:{'X-PianoLens-Setup':'b'.repeat(64)}})).status,401);
   assert.equal((await f.request('/api/libraries',{method:'POST',body:{},headers:{'X-PianoLens-Setup':'a'.repeat(64)}})).status,201);
 }));
+test('one-use pairing links only the intended library and limits privileges',()=>fixture({},async f=>{
+  const owner=await create(f),other=await create(f),base='/api/libraries/'+owner.id;
+  const post=(path,key,body={})=>f.request(path,{key,body,method:'POST'});
+  const {code,secret}=await (await post('/api/link')).json();
+  assert.equal((await post(base+'/link',owner.readKey,{code})).status,401);
+  assert.equal((await post(base+'/link',owner.writeKey,{code})).status,200);
+  assert.equal((await post(base+'/link',owner.writeKey,{code})).status,410);
+  assert.equal((await post('/api/link/check',other.writeKey,{code})).status,410);
+  assert.equal((await (await post('/api/link/check',secret,{code})).json()).id,owner.id);
+  assert.equal((await post('/api/link/check',secret,{code})).status,410);
+  assert.equal((await f.request(route(other),{key:secret})).status,401);
+  assert.equal((await post(route(owner),secret)).status,401);
+  const key='included-1234567890abcdef';
+  for(const [token,value] of [[owner.writeKey,{name:'Song'}],[secret,{position:4,favourite:true}]])
+    assert.equal((await post(base+'/profile',token,{key,value})).status,200);
+  await f.restart();
+  assert.deepEqual((await (await f.request(base+'/profile',{key:secret})).json())[key],{name:'Song',position:4,favourite:true});
+  assert.equal((await post(base+'/unlink',owner.writeKey)).status,200);
+  assert.equal((await f.request(route(owner),{key:secret})).status,401);
+}));

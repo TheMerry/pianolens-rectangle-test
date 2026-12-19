@@ -89,3 +89,16 @@ test('Neon connection settings reject non-Neon or non-TLS destinations before ne
   await assert.rejects(openNeonStore('postgresql://user:secret@ep-test.neon.tech/db'));
   await assert.rejects(openNeonStore('invalid'));
 });
+test('linked devices and shared preferences survive postgres restart',()=>fixture({},async f=>{
+  const {id}=await f.store.create();
+  await f.store.attach(id,'device');
+  await f.store.updateProfile(id,'song',{name:'Study'});
+  await f.store.updateProfile(id,'song',{position:1});
+  await f.store.updateProfile(id,'order',['a']);
+  await f.store.updateProfile(id,'order',['b']);
+  await f.restart();
+  assert.equal(await f.store.device(id,'device'),true);
+  assert.deepEqual(await f.store.profile(id),{song:{name:'Study',position:1},order:['b']});
+  await f.store.unlink(id);
+  assert.equal(await f.store.device(id,'device'),false);
+}));

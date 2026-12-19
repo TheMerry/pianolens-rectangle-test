@@ -9,6 +9,8 @@ export class LibraryStore{
     this.limits={maxLibraries,maxSongs,libraryBytes,totalBytes};this.db=new DatabaseSync(file);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS libraries(id TEXT PRIMARY KEY,read_hash BLOB NOT NULL,write_hash BLOB NOT NULL,created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS devices(library TEXT REFERENCES libraries(id), digest TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS profile(library TEXT REFERENCES libraries(id), field TEXT, data TEXT, PRIMARY KEY(library,field));
       CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY,library_id TEXT NOT NULL REFERENCES libraries(id),title TEXT NOT NULL,midi BLOB NOT NULL,sha TEXT NOT NULL,note_count INTEGER NOT NULL,duration REAL NOT NULL,created INTEGER NOT NULL,UNIQUE(library_id,sha));`);
   }
   create(){
@@ -20,6 +22,13 @@ export class LibraryStore{
     if(!/^[a-f0-9]{32}$/.test(libraryId)||!/^[a-f0-9]{64}$/.test(token||''))throw new HttpError(401,'Library access link required');
     const row=this.db.prepare('SELECT read_hash,write_hash FROM libraries WHERE id=?').get(libraryId),hash=digest(token);
     if(!row||!(timingSafeEqual(hash,row.write_hash)||(!write&&timingSafeEqual(hash,row.read_hash))))throw new HttpError(401,'Library access link is invalid');
+  }
+  attach(id,d){this.db.prepare('INSERT INTO devices VALUES(?,?)').run(id,d);}
+  device(id,d){return !!this.db.prepare('SELECT 1 FROM devices WHERE library=? AND digest=?').get(id,d);}
+  unlink(id){this.db.prepare('DELETE FROM devices WHERE library=?').run(id);}
+  profile(id){return Object.fromEntries(this.db.prepare('SELECT field,data FROM profile WHERE library=?').all(id).map(r=>[r.field,JSON.parse(r.data)]));}
+  updateProfile(id,k,v){
+    this.db.prepare("INSERT INTO profile VALUES(?,?,?) ON CONFLICT(library,field) DO UPDATE SET data=json_patch(profile.data,excluded.data)").run(id,k,JSON.stringify(v));
   }
   list(libraryId){return this.db.prepare('SELECT id,title,note_count AS noteCount,duration,created,length(midi) AS bytes FROM songs WHERE library_id=? ORDER BY created DESC,id').all(libraryId);}
   song(libraryId,songId){

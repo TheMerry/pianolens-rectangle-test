@@ -11,6 +11,8 @@ const lock = statement('SELECT pg_advisory_xact_lock(72819406)');
 const schema = [
   statement(`CREATE TABLE IF NOT EXISTS pianolens_libraries (
     id TEXT PRIMARY KEY, read_hash TEXT NOT NULL, write_hash TEXT NOT NULL, created BIGINT NOT NULL)`),
+  statement('CREATE TABLE IF NOT EXISTS pl_devices(library TEXT REFERENCES pianolens_libraries(id),digest TEXT PRIMARY KEY)'),
+  statement('CREATE TABLE IF NOT EXISTS pl_profile(library TEXT REFERENCES pianolens_libraries(id),field TEXT,data JSONB,PRIMARY KEY(library,field))'),
   statement(`CREATE TABLE IF NOT EXISTS pianolens_songs (
     id TEXT PRIMARY KEY, library_id TEXT NOT NULL REFERENCES pianolens_libraries(id),
     title TEXT NOT NULL, midi BYTEA NOT NULL, sha TEXT NOT NULL,
@@ -42,6 +44,16 @@ export class PostgresStore {
     if (!row || !(timingSafeEqual(hash, Buffer.from(row.write_hash)) ||
       (!write && timingSafeEqual(hash, Buffer.from(row.read_hash)))))
       throw new HttpError(401, 'Library access link is invalid');
+  }
+  async attach(id,d){await this.transport.query(statement('INSERT INTO pl_devices VALUES($1,$2)',id,d));}
+  async device(id,d){return (await this.transport.query(statement('SELECT 1 FROM pl_devices WHERE library=$1 AND digest=$2',id,d))).length>0;}
+  async unlink(id){await this.transport.query(statement('DELETE FROM pl_devices WHERE library=$1',id));}
+  async profile(id){
+    const rows=await this.transport.query(statement('SELECT field,data FROM pl_profile WHERE library=$1',id));
+    return Object.fromEntries(rows.map(r=>[r.field,r.data]));
+  }
+  async updateProfile(id,k,v){
+    await this.transport.query(statement("INSERT INTO pl_profile VALUES($1,$2,$3::jsonb) ON CONFLICT(library,field) DO UPDATE SET data=CASE WHEN excluded.field='order' THEN excluded.data ELSE pl_profile.data || excluded.data END",id,k,JSON.stringify(v)));
   }
   async list(libraryId) {
     const rows = await this.transport.query(statement(
