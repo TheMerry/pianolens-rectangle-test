@@ -105,16 +105,19 @@ export function SongLibrary({personalOnly}:{personalOnly:boolean}){
   </Page>;
 }
 
-function Transport({playing,disabled,onPlay,onRestart,onSettings}:{playing:boolean;disabled:boolean;onPlay:()=>void;onRestart:()=>void;onSettings:()=>void}){
+function Transport({manual,playing,disabled,onPlay,onRestart,onSettings}:{manual:boolean;playing:boolean;disabled:boolean;onPlay:()=>void;onRestart:()=>void;onSettings:()=>void}){
   return <ButtonRail>
-    <Button material={glass()} title={playing?'Pause':'Play'} alwaysShowText disabled={disabled} onClick={onPlay}/>
+    <Button material={glass()} title={manual&&playing?'Next':playing?'Pause':'Play'} alwaysShowText disabled={disabled} onClick={onPlay}/>
     <Button material={glass()} title="Restart" onClick={onRestart}/>
     <Button material={glass()} title="Settings" onClick={onSettings}/>
   </ButtonRail>;
 }
 export function Player(){
   const {prefs:settings,setPrefs}=useContext(Context),nav=useNavigate();
-  const learn=session.mode==='Learn';
+  const microphone=session.mode==='Wait for Me';
+  const learn=session.mode==='Learn'||microphone;
+  const manual=learn&&!microphone&&!(settings.midiInput&&navigator.requestMIDIAccess);
+  const next=useRef(()=>{});
   const prefs=useMemo(()=>session.mode==='Listen'?{...settings,hand:'both' as const}:settings,[settings]);
   const [hint,say]=useState('');
   const detach=useRef(()=>{});
@@ -151,7 +154,8 @@ export function Player(){
         say('Lesson complete');bookmark();disconnect();
       }
     };
-    if(!prefs.midiInput||!navigator.requestMIDIAccess){
+    if(manual){target();next.current=advance;return;}
+    if(microphone){
       target();
       detach.current=hearPiano(()=>targets[index].keys,advance,say,message=>{
         if(ticket!==generation.current)return;
@@ -204,7 +208,9 @@ export function Player(){
   },[]);
   useEffect(()=>()=>{media.stop();audio.close();session.playing=false;},[audio]);
   if(!session.notes.length)return <Navigate to="/" replace/>;
-  const toggle=()=>{if(session.playing){disconnect();say("");bookmark();media.stop();session.playing=false;session.countdown=0;}else {
+  const toggle=()=>{
+    if(manual&&session.playing){next.current();return;}
+    if(session.playing){disconnect();say("");bookmark();media.stop();session.playing=false;session.countdown=0;}else {
     started.current=true;
     if(session.time>=session.end)session.time=0;
     if(learn){session.playing=true;setPlaying(true);void listen();return;}
@@ -214,7 +220,7 @@ export function Player(){
   const heading=hint||(failed?'Sound unavailable':session.mode);
   return <Page headerText={heading} enableSystemBarInset={false}>
     <div className="player-shell"><div className="piano-region"><canvas ref={canvas} aria-label={`${session.title}: falling notes and keyboard. Playback shows scheduled notes, not your actual key presses.`}/></div>
-      <div className="action-dock"><Transport playing={playing} disabled={!notes.length} onPlay={toggle} onRestart={()=>{session.time=session.loop.enabled?session.loop.start:0;session.countdown=session.playing&&!learn?3:0;if(learn&&session.playing)void listen();setRevision(r=>r+1);}} onSettings={()=>{disconnect();if(started.current)bookmark();media.stop();session.playing=false;setPlaying(false);nav('/settings');}}/></div>
+      <div className="action-dock"><Transport manual={manual} playing={playing} disabled={!notes.length} onPlay={toggle} onRestart={()=>{session.time=session.loop.enabled?session.loop.start:0;session.countdown=session.playing&&!learn?3:0;if(learn&&session.playing)void listen();setRevision(r=>r+1);}} onSettings={()=>{disconnect();if(started.current)bookmark();media.stop();session.playing=false;setPlaying(false);nav('/settings');}}/></div>
     </div>
   </Page>;
 }
@@ -228,10 +234,10 @@ export function Settings(){
   const cycle=(values:number[],value:number)=>values[(values.indexOf(value)+1)%values.length];
   const [lo,hi]=bounds(prefs.lockedIndex,prefs.count);
   return <Page headerText="Practice settings" enableSystemBarInset={false}><VerticalList insetForHeader ariaLabel="Piano display settings">
-    {'requestMIDIAccess' in navigator&&<ListItem material={glass()} title="Learn input" subtitle={prefs.midiInput?'MIDI keyboard':'Microphone'} onClick={()=>update({midiInput:!prefs.midiInput})}/>}
+    {'requestMIDIAccess' in navigator&&<ListItem material={glass()} title="Learn input" subtitle={prefs.midiInput?'MIDI keyboard':'Next button'} onClick={()=>update({midiInput:!prefs.midiInput})}/>}
     <ListItem material={glass()} title="Audio player" subtitle={prefs.media?'Media · select to try Web Audio':'Web Audio · select to try Media'} onClick={()=>update({media:!prefs.media})}/>
     <ListItem material={glass()} title="Practice hand" subtitle={prefs.hand==='both'?'Both hands':prefs.hand==='left'?'Left hand only':'Right hand only'} onClick={()=>update({hand:prefs.hand==='both'?'left':prefs.hand==='left'?'right':'both'})}/>
-    {session.notes.length>0&&session.mode!=='Learn'&&<>
+    {session.notes.length>0&&session.mode!=='Learn'&&session.mode!=='Wait for Me'&&<>
     <ListItem material={glass()} title="Passage loop" subtitle={`${formatTime(session.loop.start)}–${formatTime(session.loop.end)}`} showSwitch checked={session.loop.enabled} onCheckedChange={enabled=>changePractice(()=>{session.loop.enabled=enabled;})}/>
     {session.mode==='Practise'&&<ListItem material={glass()} title="Build speed" subtitle="Add 5% after each loop, up to 150%" showSwitch checked={session.ramp} onCheckedChange={v=>changePractice(()=>{session.ramp=v;})}/>}
     <ListItem material={glass()} title="Set loop start" subtitle={`At paused position ${formatTime(session.time)}`} onClick={()=>changePractice(()=>{session.loop.start=Math.max(0,Math.min(session.time,session.end-1));session.loop.end=Math.min(session.end,Math.max(session.loop.end,session.loop.start+1));})}/>

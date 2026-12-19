@@ -46,7 +46,7 @@ export function Setup({imports=false}){
     {!imports&&<>
       <ListItem material={glass()} title="Controls" subtitle="Move to choose, select to play, Back to return. Purple is left, blue is right." onClick={()=>nav('/songs')}/>
       {prefs.midiInput&&<ListItem material={glass()} title="Check keyboard" subtitle={message} onClick={async()=>{try{if(!navigator.requestMIDIAccess)return set('Try a browser with keyboard input');link(await navigator.requestMIDIAccess());}catch{set('Allow keyboard access and try again');}}}/>}
-      <ListItem material={glass()} title="Acoustic piano" subtitle="Choose Learn, press Play and allow the mic. Play each highlighted note. Pause stops listening." onClick={()=>nav('/songs')}/>
+      <ListItem material={glass()} title="Acoustic piano" subtitle="Choose Wait for Me, press Play and allow the mic. Play each highlighted note. Pause stops listening." onClick={()=>nav('/songs')}/>
       <ListItem material={glass()} title="Practice settings" subtitle="Speed, hands, keys and audio" onClick={()=>nav('/settings')}/>
       <ListItem material={glass()} title="Diagnostics" subtitle={details?[(getReader()?'Library linked':'No library link'),(typeof navigator.mediaDevices?.getUserMedia==='function'?'Mic API':'Mic unavailable'),('AudioContext' in window?'Web Audio':'No Web Audio')].join(' · '):'Check device capabilities'} onClick={()=>show(!details)}/>
     </>}
@@ -72,7 +72,8 @@ export function Choices(){
     <ListItem material={glass()} icon={icons.play} iconTintColor="accent" title="Play Along" subtitle="Follow the falling notes" onClick={()=>choose('Play Along')}/>
     {access.practice&&<ListItem material={glass()} icon={icons.loop} iconTintColor="accent" title="Practise" subtitle="Repeat the next 10 seconds" onClick={()=>choose('Practise')}/>}
     <ListItem material={glass()} icon={icons.listen} iconTintColor="accent" title="Listen" subtitle="Hear the whole arrangement" onClick={()=>choose('Listen')}/>
-    {access.learn&&<ListItem material={glass()} icon={icons.piano} iconTintColor="accent" title="Learn" subtitle={prefs.midiInput&&'requestMIDIAccess' in navigator?'Wait for your MIDI keyboard':'Use the mic and wait for each note'} onClick={()=>choose('Learn')}/>}
+    {access.learn&&<ListItem material={glass()} icon={icons.piano} iconTintColor="accent" title="Learn" subtitle={prefs.midiInput&&navigator.requestMIDIAccess!==undefined?'Wait for your MIDI keyboard':'Select Next to move at your own pace'} onClick={()=>choose('Learn')}/>}
+    {access.learn&&<ListItem material={glass()} icon={icons.listen} iconTintColor="accent" title="Wait for Me" subtitle="The mic listens for the right notes" onClick={()=>choose('Wait for Me')}/>}
     <ListItem material={glass()} title="Speed" subtitle={Math.round(prefs.speed*100)+'% · select to change'} onClick={()=>setPrefs(p=>({...p,speed:p.speed>=1.5?.25:p.speed+.25}))}/>
     <ListItem material={glass()} title="Start from" subtitle={formatTime(session.time)+' · next quarter'} onClick={()=>{session.time=((Math.floor(session.time/session.end*4)+1)%4)*session.end/4;refresh(n=>n+1);}}/>
     <ListItem material={glass()} title="Favourite" showSwitch checked={fav} onCheckedChange={v=>{amend(session.id,session.title,{favourite:v});set(v);}}/>
